@@ -2,73 +2,23 @@
 human-in-the-loop pauses."""
 
 import uuid
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 import pytest
-from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
-from langgraph.checkpoint.memory import InMemorySaver
+from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import Command
+from scripted import ScriptedModel, call, cite, gt1_answer, route, scripted_graph
 
-from marginpilot import reports
 from marginpilot.agent import graph as agent_graph
-from marginpilot.agent.graph import NOT_APPROVER, OUT_OF_SCOPE, REJECTED, Models, Route, build_graph
+from marginpilot.agent.graph import NOT_APPROVER, OUT_OF_SCOPE, REJECTED
 from marginpilot.config import Settings, get_settings
 from marginpilot.tools.memory_tool import load_preferences
 
-GT1_BRIDGE = {"base_period": "2024Q3", "current_period": "2025Q3", "region": "EU-W", "segment": "Passenger"}
 USER = "u1"
-
-
-class ScriptedModel(BaseChatModel):
-    """Plays back replies in order. A reply may be a function of the messages it is shown."""
-
-    replies: list[Any]  # AIMessage or Callable[[messages], AIMessage]; Any avoids pydantic coercion
-    seen: list[list] = []
-    bindings: list[list[str]] = []
-
-    @property
-    def _llm_type(self) -> str:
-        return "scripted"
-
-    def bind_tools(self, tools, **kwargs):
-        self.bindings.append([getattr(t, "name", getattr(t, "__name__", str(t))) for t in tools])
-        return self
-
-    def _generate(self, messages, stop=None, run_manager=None, **kwargs) -> ChatResult:
-        self.seen.append(messages)
-        reply = self.replies.pop(0)
-        return ChatResult(generations=[ChatGeneration(message=reply(messages) if callable(reply) else reply)])
-
-
-def route(intent: str, **fields) -> AIMessage:
-    call = {"name": "Route", "args": {"intent": intent, **fields}, "id": "r", "type": "tool_call"}
-    return AIMessage("", tool_calls=[call])
-
-
-def call(name: str, args: dict) -> AIMessage:
-    return AIMessage(
-        "", tool_calls=[{"name": name, "args": args, "id": f"c-{uuid.uuid4().hex[:6]}", "type": "tool_call"}]
-    )
-
-
-def cite(tool: str, section: str, key: str, label: str, column: str) -> Callable[[list], AIMessage]:
-    """Answer quoting one value from the latest result of `tool`, with its id."""
-
-    def reply(messages: list) -> AIMessage:
-        message = next(m for m in reversed(messages) if isinstance(m, ToolMessage) and m.name == tool)
-        row = {r[key]: r for r in message.artifact["rows"][section]}[label]
-        return AIMessage(f"{label}: {row[column]:,.2f} [{message.artifact['id']}]")
-
-    return reply
-
-
-GT1_ANSWER = [call("margin_bridge", GT1_BRIDGE), cite("margin_bridge", "bridge", "item", "mix", "eur")]
+GT1_ANSWER = gt1_answer()
 
 
 @dataclass
@@ -92,23 +42,9 @@ class Session:
 
 
 @pytest.fixture
-def outbox(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        reports, "get_settings", lambda: Settings(_env_file=None, report_outbox=str(tmp_path))
-    )
-    return tmp_path
-
-
-@pytest.fixture
 def agent(memory_warehouse, outbox):
     def start(router_replies, analyst_replies, role="analyst", checkpointer=None, store=None) -> Session:
-        router = ScriptedModel(replies=router_replies)
-        analyst = ScriptedModel(replies=analyst_replies)
-        models = Models(analyst=analyst.bind_tools, router=lambda: router.with_structured_output(Route))
-        graph = build_graph(models).compile(
-            checkpointer=checkpointer or InMemorySaver(),
-            store=store if store is not None else InMemoryStore(),
-        )
+        graph, analyst = scripted_graph(router_replies, analyst_replies, checkpointer, store)
         config = {"configurable": {"thread_id": uuid.uuid4().hex}, "recursion_limit": 30}
         return Session(graph, config, role, analyst)
 

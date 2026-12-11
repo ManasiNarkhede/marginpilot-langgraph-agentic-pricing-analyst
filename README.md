@@ -80,6 +80,28 @@ flowchart TD
 SQL written by the model runs as the read-only `mp_reader` role; the guard in `guards/sql_guard.py` is a
 second layer that rejects anything but a single SELECT over tables the role may read.
 
+## HTTP API
+
+```bash
+uv run --env-file .env uvicorn marginpilot.api.app:app --port 8000   # docs at http://localhost:8000/docs
+```
+
+Every request except `/health` needs an `X-API-Key` header; `API_KEYS` in `.env` maps each key to a user and
+a role. Turns stream as server-sent events: `thread`, then progress (`route`, `tool_call`, `tool_result`,
+`validator`), then `answer` (text, grounding verdict, cited results with their rows) or `interrupt` (a
+clarifying question or a report waiting for approval), or `error`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Liveness |
+| GET | `/me` | User and role of the API key |
+| POST | `/chat` | `{"message", "thread_id"?}` starts or continues a conversation (409 while it is paused) |
+| POST | `/threads/{id}/resume` | `{"value"}` answers a pause: clarification text, or `{"action": "approve" \| "revise" \| "reject", "comment"?}` |
+| GET | `/threads/{id}` | Transcript and pending request, to reload a conversation |
+
+Conversations are private to their owner; approvers can open any conversation. Approving a report needs an
+approver key: the role always comes from the key, never from the request body.
+
 ## Policy knowledge base
 
 `knowledge/` holds nine short policy documents (pricing and discount approvals, promotions, KPI and margin

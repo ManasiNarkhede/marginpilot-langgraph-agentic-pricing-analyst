@@ -1,10 +1,10 @@
 import operator
-from typing import Annotated, Literal, TypedDict
+from typing import Annotated, TypedDict
 
 from langchain_core.messages import AnyMessage
 from langgraph.graph.message import add_messages
 
-Role = Literal["viewer", "analyst", "approver"]
+from marginpilot.config import Role
 
 
 class AgentState(TypedDict, total=False):

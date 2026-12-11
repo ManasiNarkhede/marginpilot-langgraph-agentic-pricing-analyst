@@ -29,6 +29,7 @@ from langgraph.types import Command, interrupt
 from pydantic import BaseModel, Field
 
 from marginpilot import reports
+from marginpilot.agent.events import VALIDATOR
 from marginpilot.agent.state import AgentState
 from marginpilot.config import get_settings
 from marginpilot.guards.grounding import check_grounding
@@ -49,7 +50,6 @@ OUT_OF_SCOPE = (
 )
 NOT_APPROVER = "Only an approver can publish reports, so the report was not published."
 REJECTED = "The report was not published."
-VALIDATOR = "validator"
 ROUTER_CONTEXT = 6
 MAX_CLARIFICATIONS = 1
 DEFAULT_HORIZON = 12
@@ -159,7 +159,14 @@ def build_graph(models: Models | None = None) -> StateGraph:
 def start_turn(state: AgentState, runtime: Runtime) -> dict:
     """Reset per-turn counters and load the user's saved defaults."""
     prefs = load_preferences(runtime.store, state.get("user_id", "local")) if runtime.store else {}
-    return {"prefs": prefs, "tool_calls": 0, "turn_tokens": 0, "replans": 0, "clarifications": 0}
+    return {
+        "prefs": prefs,
+        "grounding": {},
+        "tool_calls": 0,
+        "turn_tokens": 0,
+        "replans": 0,
+        "clarifications": 0,
+    }
 
 
 def clarify(state: AgentState) -> dict:

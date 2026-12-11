@@ -3,8 +3,8 @@ import psycopg
 import pytest
 from psycopg.conninfo import conninfo_to_dict
 
-from marginpilot import warehouse
-from marginpilot.config import get_settings
+from marginpilot import reports, warehouse
+from marginpilot.config import Settings, get_settings
 from marginpilot.datagen.generate import Dataset, generate
 from marginpilot.datagen.load import load
 from marginpilot.db import connect
@@ -45,6 +45,15 @@ def sales_eur(dataset) -> pd.DataFrame:
     df["margin_eur"] = df.units * (df.net_price_lc * df.eur_per_lc - df.unit_cost_eur)
     df["quarter"] = df.week.dt.to_period("Q").astype(str)
     return df.reset_index(drop=True)
+
+
+@pytest.fixture
+def outbox(tmp_path, monkeypatch):
+    """Published reports go to a temporary folder."""
+    monkeypatch.setattr(
+        reports, "get_settings", lambda: Settings(_env_file=None, report_outbox=str(tmp_path))
+    )
+    return tmp_path
 
 
 @pytest.fixture

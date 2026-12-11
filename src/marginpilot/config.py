@@ -1,7 +1,15 @@
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+Role = Literal["viewer", "analyst", "approver"]
+
+
+class ApiUser(BaseModel):
+    user: str
+    role: Role
 
 
 class Settings(BaseSettings):
@@ -30,6 +38,10 @@ class Settings(BaseSettings):
     # Approved reports
     report_outbox: str = "outbox"
     report_webhook_url: str | None = None
+
+    # HTTP API: API key -> user and role, and the browser origins allowed to call it
+    api_keys: dict[str, ApiUser] = {}
+    cors_origins: list[str] = ["http://localhost:5173"]
 
 
 @lru_cache
