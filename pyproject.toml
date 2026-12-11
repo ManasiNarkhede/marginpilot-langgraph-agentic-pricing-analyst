@@ -16,9 +16,11 @@ dependencies = [
     "pandas>=3.1.2",
     "psycopg[binary]>=3.3.10",
     "pydantic-settings>=2.16.4",
+    "sentence-transformers>=6.3.0",
     "sqlglot>=30.40.0",
     "statsforecast>=2.0.1",
     "statsmodels>=0.15.0",
+    "torch>=2.15.0",
     "utilsforecast>=0.2.17",
 ]
 
@@ -27,6 +29,15 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.7",
 ]
+
+# CPU-only PyTorch for sentence-transformers (avoids the multi-GB CUDA build).
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [build-system]
 requires = ["hatchling"]

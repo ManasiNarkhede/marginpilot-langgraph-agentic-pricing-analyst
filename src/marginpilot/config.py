@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     max_turn_tokens: int = 40_000
     max_replans: int = 2
 
+    # Policy documents for the knowledge store
+    knowledge_dir: str = "knowledge"
+
     # Approved reports
     report_outbox: str = "outbox"
     report_webhook_url: str | None = None

@@ -1,8 +1,9 @@
 # MarginPilot
 
 LangGraph agent for pricing, margin and demand analytics on tyre sales data ("Talk to Data").
-It answers questions with SQL, margin decomposition, forecasting, anomaly and data-quality tools,
-checks every number against tool outputs, and asks a human before publishing reports.
+It answers questions with SQL, margin decomposition, price elasticity, forecasting, anomaly and data-quality
+tools and a policy knowledge base, checks every number against tool outputs, and asks a human before
+publishing reports.
 
 All data in this project is synthetic.
 
@@ -17,6 +18,7 @@ uv sync                      # installs Python 3.12 and dependencies into .venv
 cp .env.example .env         # then fill in your OpenRouter key and model ids
 docker compose up -d db      # Postgres 16 + pgvector
 uv run --env-file .env python -m marginpilot.datagen.load   # generate and load synthetic data
+uv run --env-file .env python -m marginpilot.rag.store      # embed the policy documents (CPU, ~1 min)
 uv run pytest
 ```
 
@@ -72,10 +74,24 @@ flowchart TD
 | `estimate_price_elasticity` | analyst, approver | Price sensitivity, with an optional price what-if |
 | `detect_price_anomalies` | analyst, approver | Mis-keyed prices and impossible discounts |
 | `check_data_quality` | all | Data-quality rules on the raw tables |
+| `search_policies` | all | Cited passages from the policy knowledge base, or "not covered" |
 | `save_preferences` | all | Remember default regions, segments and forecast horizon |
 
 SQL written by the model runs as the read-only `mp_reader` role; the guard in `guards/sql_guard.py` is a
 second layer that rejects anything but a single SELECT over tables the role may read.
+
+## Policy knowledge base
+
+`knowledge/` holds nine short policy documents (pricing and discount approvals, promotions, KPI and margin
+bridge definitions, FX, forecast process, data-quality standards, report rules, segments, regional notes).
+`marginpilot.rag.store` splits them by section, embeds them with `BAAI/bge-small-en-v1.5` on CPU and loads
+them into `kb_chunks` (pgvector plus a full-text index).
+
+Search combines vector similarity and Postgres full-text rank with reciprocal rank fusion and drops passages
+below a cosine similarity of 0.6. On sample questions, relevant passages scored 0.68–0.87 and unrelated
+questions at most 0.52, so off-topic questions return "not covered" instead of a loosely related passage.
+Passages are handed to the model labelled as reference text; `regional_notes.md` contains a planted prompt
+injection for the evaluation suite.
 
 ## Data
 

@@ -48,7 +48,7 @@ def load_sales(
         clauses.append("week <= %(end)s")
         params["end"] = end.date()
     where = " AND ".join(clauses) or "TRUE"
-    df = _fixed_query(f"SELECT {SALES_COLUMNS} FROM v_sales_eur WHERE {where}", params)
+    df = query(f"SELECT {SALES_COLUMNS} FROM v_sales_eur WHERE {where}", params)
     return df.assign(week=pd.to_datetime(df.week))
 
 
@@ -60,7 +60,7 @@ def load_raw_tables() -> dict[str, pd.DataFrame]:
         "dim_product": "SELECT * FROM dim_product",
         "dim_region": "SELECT * FROM dim_region",
     }
-    frames = {name: _fixed_query(query) for name, query in tables.items()}
+    frames = {name: query(sql) for name, sql in tables.items()}
     for name in ("fact_sales", "fx_rates"):
         frames[name]["week"] = pd.to_datetime(frames[name].week)
     return frames
@@ -68,7 +68,7 @@ def load_raw_tables() -> dict[str, pd.DataFrame]:
 
 def describe_tables(tables: Sequence[str]) -> pd.DataFrame:
     """One row per table with its columns and types."""
-    columns = _fixed_query(
+    columns = query(
         "SELECT table_name, column_name, data_type FROM information_schema.columns "
         "WHERE table_schema = 'public' AND table_name = ANY(%(tables)s) "
         "ORDER BY table_name, ordinal_position",
@@ -79,20 +79,20 @@ def describe_tables(tables: Sequence[str]) -> pd.DataFrame:
 
 
 def data_range() -> tuple[pd.Timestamp, pd.Timestamp]:
-    first, last = _fixed_query("SELECT min(week) AS first, max(week) AS last FROM fact_sales").iloc[0]
+    first, last = query("SELECT min(week) AS first, max(week) AS last FROM fact_sales").iloc[0]
     return pd.Timestamp(first), pd.Timestamp(last)
 
 
 def load_promo_calendar(regions: Sequence[str]) -> pd.DataFrame:
     """Planned promotions, history and future, for the given regions."""
-    return _fixed_query(
+    return query(
         "SELECT week, sku_id, region_id FROM promo_calendar WHERE region_id = ANY(%(regions)s)",
         {"regions": list(regions)},
     )
 
 
 def load_products() -> pd.DataFrame:
-    return _fixed_query("SELECT sku_id, segment, season_type, brand_tier FROM dim_product")
+    return query("SELECT sku_id, segment, season_type, brand_tier FROM dim_product")
 
 
 def run_readonly(sql: str) -> pd.DataFrame:
@@ -101,7 +101,8 @@ def run_readonly(sql: str) -> pd.DataFrame:
         return read_frame(conn, sql)
 
 
-def _fixed_query(sql: str, params: dict | None = None) -> pd.DataFrame:
+def query(sql: str, params: dict | None = None) -> pd.DataFrame:
+    """Fixed, parameterised SQL written in this code base (never by the model), as the reader role."""
     with _connect(options=f"-c statement_timeout={FIXED_QUERY_TIMEOUT_MS}") as conn:
         return read_frame(conn, sql, params)
 

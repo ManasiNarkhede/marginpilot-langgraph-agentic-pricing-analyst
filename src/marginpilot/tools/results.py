@@ -23,9 +23,16 @@ def require_role(state: dict, allowed: set[str]) -> None:
         raise ToolDenied(f"Role '{role}' may not use this tool.")
 
 
-def tool_result(tool: str, args: dict, sections: dict[str, pd.DataFrame], note: str = "") -> tuple[str, dict]:
+def tool_result(
+    tool: str,
+    args: dict,
+    sections: dict[str, pd.DataFrame],
+    note: str = "",
+    text_numbers: list[float] | None = None,
+) -> tuple[str, dict]:
+    """text_numbers: numbers the model sees inside free text (e.g. policy passages), for grounding."""
     result_id = "R" + uuid.uuid4().hex[:5]
-    parts, numbers, rows = [f"[{result_id}] {tool}"], [], {}
+    parts, numbers, rows = [f"[{result_id}] {tool}"], list(text_numbers or []), {}
     for title, df in sections.items():
         shown = df.head(MAX_ROWS).apply(_dates_as_text).round(2)
         suffix = f" (first {MAX_ROWS} of {len(df)} rows)" if len(df) > MAX_ROWS else ""
