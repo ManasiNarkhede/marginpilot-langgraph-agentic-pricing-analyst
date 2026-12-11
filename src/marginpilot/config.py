@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     max_turn_tokens: int = 40_000
     max_replans: int = 2
 
+    # Approved reports
+    report_outbox: str = "outbox"
+    report_webhook_url: str | None = None
+
 
 @lru_cache
 def get_settings() -> Settings:

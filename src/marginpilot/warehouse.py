@@ -3,6 +3,7 @@
 import re
 import time
 from collections.abc import Sequence
+from typing import Literal, get_args
 
 import pandas as pd
 import psycopg
@@ -10,7 +11,9 @@ import psycopg
 from marginpilot.config import get_settings
 from marginpilot.db import connect, read_frame
 
-REGIONS = ("EU-W", "EU-N", "UK", "NA", "IN", "BR")
+Region = Literal["EU-W", "EU-N", "UK", "NA", "IN", "BR"]
+Segment = Literal["Passenger", "SUV/4x4", "Light Truck", "Truck & Bus", "Two-Wheeler"]
+REGIONS: tuple[str, ...] = get_args(Region)
 SALES_COLUMNS = (
     "week, sku_id, region_id, segment, season_type, brand_tier, units, list_price_lc, discount_pct, "
     "net_price_lc, eur_per_lc, unit_cost_eur, promo_flag"

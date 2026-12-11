@@ -23,30 +23,42 @@ uv run pytest
 ## Chat with the agent
 
 ```bash
-uv run --env-file .env python -m marginpilot.cli --role analyst        # new conversation
-uv run --env-file .env python -m marginpilot.cli --thread 3f9a1c2b     # resume one
+uv run --env-file .env python -m marginpilot.cli --user anna --role analyst   # new conversation
+uv run --env-file .env python -m marginpilot.cli --thread 3f9a1c2b            # resume one
+uv run --env-file .env python -m marginpilot.cli --role approver --thread 3f9a1c2b   # approve its report
 ```
 
-Conversations are checkpointed in Postgres.
+Conversations are checkpointed in Postgres; each user's saved defaults live in a Postgres-backed store.
 
 ```mermaid
 flowchart TD
-    S([start]) --> R{router}
+    S([start]) --> ST[start turn: load saved defaults] --> R{router}
     R -->|out of scope| X[refuse] --> E([end])
+    R -->|details missing| Q[/clarify: pause for the user/] --> R
     R -->|forecast| F[dispatch forecast_demand] --> T
-    R -->|analysis| A[analyst model]
+    R -->|analysis or report| A[analyst model]
     A -->|tool calls| T[tools] --> C[collect results] --> A
     A -->|answer| V{validate numbers}
-    V -->|all traced to tools| E
     V -->|unsupported numbers, at most 2 retries| A
+    V -->|answer| E
+    V -->|report| P[/approval: pause for a person/]
+    P -->|approve, approver role only| PB[publish] --> E
+    P -->|revise| A
+    P -->|reject| E
 ```
 
-- **Router** (cheap model, structured output) refuses out-of-scope questions and sends forecasts straight to
-  the forecast tool, which runs one task per region in parallel (LangGraph `Send`).
+- **Router** (cheap model, structured output) refuses out-of-scope questions, asks one clarifying question
+  when essential details are missing, and sends forecasts straight to the forecast tool, which runs one task
+  per region in parallel (LangGraph `Send`). Empty forecast scopes are filled from the user's saved defaults.
 - **Tools** run deterministic code; each result gets an id such as `[R3f9a1]` that the answer must cite.
 - **Validator** checks every number in the answer against the numbers the tools returned (within displayed
   rounding). Unsupported numbers send the answer back with feedback; after two retries the answer is
   delivered with a warning listing them.
+- **Reports** pause for approval with `interrupt()`. Only the `approver` role can publish; the check is in the
+  graph, not the model. Published reports are standalone HTML files in `outbox/` (answer plus the cited
+  result tables) and are posted to `REPORT_WEBHOOK_URL` when set.
+- **Memory**: the conversation is checkpointed per thread; `save_preferences` stores default regions,
+  segments and forecast horizon per user across conversations.
 - **Budgets**: at most 12 tool calls and 40k tokens per question, then the model must answer without tools.
   Recursion limit 40. Database connections retry with backoff; the analyst model falls back to a second
   provider.
@@ -60,6 +72,7 @@ flowchart TD
 | `estimate_price_elasticity` | analyst, approver | Price sensitivity, with an optional price what-if |
 | `detect_price_anomalies` | analyst, approver | Mis-keyed prices and impossible discounts |
 | `check_data_quality` | all | Data-quality rules on the raw tables |
+| `save_preferences` | all | Remember default regions, segments and forecast horizon |
 
 SQL written by the model runs as the read-only `mp_reader` role; the guard in `guards/sql_guard.py` is a
 second layer that rejects anything but a single SELECT over tables the role may read.
