@@ -1,0 +1,23 @@
+from functools import lru_cache
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    database_url: str = "postgresql://mp:mp@localhost:5432/marginpilot"
+
+    openrouter_api_key: SecretStr = SecretStr("")
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    llm_router_model: str = ""
+    llm_analyst_model: str = ""
+    llm_fallback_model: str = ""
+    llm_timeout_s: float = 30.0
+    llm_max_retries: int = 2
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
