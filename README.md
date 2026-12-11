@@ -16,8 +16,28 @@ Requirements: [uv](https://docs.astral.sh/uv/), Docker Desktop.
 uv sync                      # installs Python 3.12 and dependencies into .venv
 cp .env.example .env         # then fill in your OpenRouter key and model ids
 docker compose up -d db      # Postgres 16 + pgvector
+uv run --env-file .env python -m marginpilot.datagen.load   # generate and load synthetic data
 uv run pytest
 ```
+
+## Data
+
+`marginpilot.datagen` generates four years of weekly sales for 200 tyre SKUs across 6 regions
+(about 215k rows) with a fixed seed. Known scenarios are planted so answers can be checked against ground truth
+(`data/ground_truth.json`):
+
+| ID | Scenario |
+|---|---|
+| GT-1 | EU-West Passenger margin falls in 2025-Q3 vs 2024-Q3: mix shifts to budget tier and material cost rises 8% |
+| GT-2 | BRL loses 20% against EUR in 2025-Q2: Brazil units rise while EUR revenue falls |
+| GT-3 | 15 pricing errors in 2026 (net price x10 or discount above 60%) |
+| GT-4 | Data-quality defects: duplicate loads, a missing UK week, NULL costs, stale FX rates |
+| GT-6 | Known price elasticity per tier: premium -0.8, mid -1.3, budget -2.0 |
+
+Tables: `dim_region`, `dim_product`, `fx_rates`, `fact_sales` (raw, with defects), `promo_calendar`.
+Views: `v_sales_clean` (deduplicated, costed rows), `v_sales_eur` (EUR revenue and margin, FX carried forward),
+`v_sales_summary` (aggregate without cost, for the viewer role). The agent's SQL tool connects as the
+read-only role `mp_reader` with a 5 s statement timeout.
 
 Check the LLM connection (traced in LangSmith if `LANGSMITH_TRACING=true`):
 

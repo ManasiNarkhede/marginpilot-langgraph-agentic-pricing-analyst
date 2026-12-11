@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     database_url: str = "postgresql://mp:mp@localhost:5432/marginpilot"
+    reader_database_url: str = "postgresql://mp_reader:mp_reader@localhost:5432/marginpilot"
 
     openrouter_api_key: SecretStr = SecretStr("")
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
