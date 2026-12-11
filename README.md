@@ -45,9 +45,21 @@ computes numbers itself.
 | `elasticity` | Log-log price elasticity with SKU×region and region×season×week fixed effects, clustered errors; price what-if |
 | `anomalies` | Robust z-score of the net/list price ratio per SKU, region and promo status, plus hard price rules |
 | `data_quality` | Rules for duplicate keys, missing costs, discount range, prices, missing weeks, stale FX, unknown keys |
+| `forecasting` | Weekly units per region × segment; SeasonalNaive, MSTL, AutoTheta and a global LightGBM (lags, rolling means, week of year, planned promo share); rolling-origin backtests with WAPE, MAPE and bias; champion per series with fallback to the baseline; SHAP drivers |
 
 On the synthetic data the elasticity estimates recover the true values (premium −0.85, mid −1.29,
 budget −2.01) and the anomaly detector finds all 15 planted pricing errors with no false alarms.
+
+## Forecast training
+
+```bash
+uv run --env-file .env python -m marginpilot.pipelines.train_forecast
+uv run mlflow ui --backend-store-uri sqlite:///mlruns.db   # browse runs at http://127.0.0.1:5000
+```
+
+The pipeline backtests every model (12-week horizon, 4 rolling windows), logs parameters, metrics and
+per-series tables to MLflow, registers the LightGBM model, and moves the `champion` alias only when its WAPE
+beats the current champion.
 
 Tables: `dim_region`, `dim_product`, `fx_rates`, `fact_sales` (raw, with defects), `promo_calendar`.
 Views: `v_sales_clean` (deduplicated, costed rows), `v_sales_eur` (EUR revenue and margin, FX carried forward),

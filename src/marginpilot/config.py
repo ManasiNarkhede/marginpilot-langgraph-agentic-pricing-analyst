@@ -9,6 +9,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql://mp:mp@localhost:5432/marginpilot"
     reader_database_url: str = "postgresql://mp_reader:mp_reader@localhost:5432/marginpilot"
+    mlflow_tracking_uri: str = "sqlite:///mlruns.db"
 
     openrouter_api_key: SecretStr = SecretStr("")
     openrouter_base_url: str = "https://openrouter.ai/api/v1"

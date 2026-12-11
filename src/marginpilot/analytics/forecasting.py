@@ -1,0 +1,184 @@
+"""Weekly demand forecasting: statistical models and a global LightGBM, rolling-origin backtests and
+a champion model per series that must beat the seasonal-naive baseline.
+
+Series are weekly units per (region, segment). The planned promotion share from the promo calendar is known in
+advance, so LightGBM uses it as a future input.
+"""
+
+from dataclasses import dataclass
+
+import lightgbm as lgb
+import numpy as np
+import pandas as pd
+from mlforecast import MLForecast
+from mlforecast.lag_transforms import RollingMean
+from mlforecast.target_transforms import LocalStandardScaler
+from statsforecast import StatsForecast
+from statsforecast.models import MSTL, AutoTheta, SeasonalNaive
+from utilsforecast.preprocessing import fill_gaps
+
+FREQ = "W-MON"
+SEASON = 52
+BASELINE = "SeasonalNaive"
+LIGHTGBM = "LightGBM"
+LEVEL = ("region_id", "segment")
+IDS = ["unique_id", "ds"]
+
+
+@dataclass(frozen=True)
+class Backtest:
+    predictions: pd.DataFrame  # unique_id, ds, cutoff, y, one column per model
+    metrics: pd.DataFrame  # unique_id, model, wape, mape, bias
+    champions: pd.DataFrame  # unique_id, champion, wape, baseline_wape, fallback
+
+
+@dataclass(frozen=True)
+class Forecast:
+    values: pd.DataFrame  # unique_id, ds, model, yhat
+    drivers: pd.Series  # mean |SHAP contribution| per LightGBM feature, largest first
+
+
+def weekly_series(sales: pd.DataFrame, level: tuple[str, ...] = LEVEL) -> pd.DataFrame:
+    """Weekly units per series from v_sales_eur rows. Missing weeks are filled by interpolation."""
+    df = sales.assign(week=pd.to_datetime(sales.week)).groupby([*level, "week"], as_index=False).units.sum()
+    df = pd.DataFrame(
+        {
+            "unique_id": df[list(level)].astype(str).agg("|".join, axis=1),
+            "ds": df.week,
+            "y": df.units.astype(float),
+        }
+    )
+    df = fill_gaps(df, freq=FREQ)
+    df["y"] = df.groupby("unique_id").y.transform(lambda s: s.interpolate(limit_direction="both"))
+    return df.sort_values(IDS).reset_index(drop=True)
+
+
+def promo_share(
+    promo_calendar: pd.DataFrame,
+    sales: pd.DataFrame,
+    dim_product: pd.DataFrame,
+    level: tuple[str, ...] = LEVEL,
+) -> pd.DataFrame:
+    """Share of a series' SKU x region items on planned promotion each week, history and future."""
+    assortment = sales[["sku_id", "region_id"]].drop_duplicates().merge(dim_product, on="sku_id")
+    items = assortment.groupby(list(level)).size().rename("items")
+    promos = (
+        promo_calendar.merge(assortment[["sku_id", "region_id"]], on=["sku_id", "region_id"])
+        .merge(dim_product, on="sku_id")
+        .assign(week=lambda d: pd.to_datetime(d.week))
+        .groupby([*level, "week"])
+        .size()
+        .rename("promos")
+        .reset_index()
+        .join(items, on=list(level))
+    )
+    return pd.DataFrame(
+        {
+            "unique_id": promos[list(level)].astype(str).agg("|".join, axis=1),
+            "ds": promos.week,
+            "promo_share": promos.promos / promos["items"],
+        }
+    )
+
+
+def backtest(
+    series: pd.DataFrame, exog: pd.DataFrame | None = None, h: int = 12, n_windows: int = 4
+) -> Backtest:
+    stat = _stat_models().cross_validation(
+        df=series[["unique_id", "ds", "y"]], h=h, n_windows=n_windows, step_size=h
+    )
+    ml = _ml_model().cross_validation(
+        df=_with_exog(series, exog), n_windows=n_windows, h=h, step_size=h, static_features=[]
+    )
+    predictions = stat.merge(ml.drop(columns="y"), on=[*IDS, "cutoff"])
+    metrics = score(predictions, by=("unique_id", "model"))
+    return Backtest(predictions, metrics, pick_champions(metrics))
+
+
+def score(predictions: pd.DataFrame, by: tuple[str, ...] = ("unique_id", "model")) -> pd.DataFrame:
+    """WAPE, MAPE and bias (+ = over-forecast) from backtest predictions."""
+    long = predictions.melt(id_vars=[*IDS, "cutoff", "y"], var_name="model", value_name="yhat")
+    err = long.yhat - long.y
+    long = long.assign(abs_err=err.abs(), err=err, ape=(err / long.y).abs().where(long.y != 0))
+    g = long.groupby(list(by))
+    return pd.DataFrame(
+        {"wape": g.abs_err.sum() / g.y.sum(), "mape": g.ape.mean(), "bias": g.err.sum() / g.y.sum()}
+    ).reset_index()
+
+
+def pick_champions(metrics: pd.DataFrame) -> pd.DataFrame:
+    """Lowest-WAPE model per series. fallback=True when no model beats the seasonal-naive baseline."""
+    best = metrics.loc[metrics.groupby("unique_id").wape.idxmin(), ["unique_id", "model", "wape"]]
+    baseline = metrics[metrics.model == BASELINE].set_index("unique_id").wape.rename("baseline_wape")
+    champions = best.rename(columns={"model": "champion"}).join(baseline, on="unique_id")
+    champions["fallback"] = champions.champion == BASELINE
+    return champions.reset_index(drop=True)
+
+
+def fit_lightgbm(series: pd.DataFrame, exog: pd.DataFrame | None = None) -> MLForecast:
+    return _ml_model().fit(_with_exog(series, exog), static_features=[])
+
+
+def forecast(
+    series: pd.DataFrame, champions: pd.DataFrame, exog: pd.DataFrame | None = None, h: int = 12
+) -> Forecast:
+    """Forecast h weeks with every model and keep each series' champion."""
+    stat = _stat_models().forecast(df=series[["unique_id", "ds", "y"]], h=h)
+    mlf = fit_lightgbm(series, exog)
+    ml = mlf.predict(h=h, X_df=future_exog(series, exog, h) if exog is not None else None)
+    long = stat.merge(ml, on=IDS).melt(id_vars=IDS, var_name="model", value_name="yhat")
+    chosen = long.merge(
+        champions.rename(columns={"champion": "model"})[["unique_id", "model"]], on=["unique_id", "model"]
+    )
+    values = chosen[[*IDS, "model"]].assign(yhat=chosen.yhat.clip(lower=0))
+    return Forecast(values.sort_values(IDS).reset_index(drop=True), lightgbm_drivers(mlf, series, exog))
+
+
+def future_exog(series: pd.DataFrame, exog: pd.DataFrame, h: int) -> pd.DataFrame:
+    last = series.groupby("unique_id").ds.max()
+    steps = pd.to_timedelta(np.arange(1, h + 1) * 7, unit="D")
+    future = pd.DataFrame([(uid, ds + step) for uid, ds in last.items() for step in steps], columns=IDS)
+    return future.merge(exog, on=IDS, how="left").fillna({"promo_share": 0.0})
+
+
+def lightgbm_drivers(mlf: MLForecast, series: pd.DataFrame, exog: pd.DataFrame | None = None) -> pd.Series:
+    """Mean absolute SHAP contribution per feature (LightGBM's built-in TreeSHAP)."""
+    features = mlf.preprocess(_with_exog(series, exog), static_features=[])[mlf.ts.features_order_]
+    contrib = mlf.models_[LIGHTGBM].predict(features, pred_contrib=True)[:, :-1]  # last column is the bias
+    return pd.Series(np.abs(contrib).mean(axis=0), index=features.columns).sort_values(ascending=False)
+
+
+def _with_exog(series: pd.DataFrame, exog: pd.DataFrame | None) -> pd.DataFrame:
+    if exog is None:
+        return series
+    return series.merge(exog, on=IDS, how="left").fillna({"promo_share": 0.0})
+
+
+def _stat_models() -> StatsForecast:
+    return StatsForecast(
+        models=[
+            SeasonalNaive(season_length=SEASON),
+            MSTL(season_length=SEASON),
+            AutoTheta(season_length=SEASON),
+        ],
+        freq=FREQ,
+        n_jobs=1,
+    )
+
+
+def _week_of_year(dates: pd.DatetimeIndex) -> np.ndarray:
+    return dates.isocalendar().week.to_numpy(dtype=int)
+
+
+def _ml_model() -> MLForecast:
+    model = lgb.LGBMRegressor(
+        n_estimators=300, learning_rate=0.05, num_leaves=15, random_state=0, verbosity=-1
+    )
+    return MLForecast(
+        models={LIGHTGBM: model},
+        freq=FREQ,
+        lags=[1, 52],
+        lag_transforms={1: [RollingMean(window_size=4)], 52: [RollingMean(window_size=4)]},
+        date_features=[_week_of_year],
+        target_transforms=[LocalStandardScaler()],
+    )

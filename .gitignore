@@ -19,4 +19,5 @@ htmlcov/
 data/
 mlruns/
 mlruns.db
+mlartifacts/
 outbox/
