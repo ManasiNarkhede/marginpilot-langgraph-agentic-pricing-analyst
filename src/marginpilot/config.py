@@ -19,6 +19,11 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 30.0
     llm_max_retries: int = 2
 
+    # Per-turn limits for the agent
+    max_tool_calls: int = 12
+    max_turn_tokens: int = 40_000
+    max_replans: int = 2
+
 
 @lru_cache
 def get_settings() -> Settings:

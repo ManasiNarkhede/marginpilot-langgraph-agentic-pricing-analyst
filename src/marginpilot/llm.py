@@ -37,8 +37,10 @@ def analyst_model(tools: Sequence[BaseTool]) -> Runnable:
     """Tool-calling model that falls back to a second provider on failure.
 
     Tools are bound before `with_fallbacks` because the fallback wrapper has no `bind_tools`.
+    With no tools the plain models are used (some providers reject an empty tool list).
     """
     s = get_settings()
-    primary = chat_model(s.llm_analyst_model).bind_tools(tools)
-    fallback = chat_model(s.llm_fallback_model).bind_tools(tools)
+    primary, fallback = chat_model(s.llm_analyst_model), chat_model(s.llm_fallback_model)
+    if tools:
+        primary, fallback = primary.bind_tools(tools), fallback.bind_tools(tools)
     return primary.with_fallbacks([fallback])

@@ -1,35 +1,14 @@
 """Tools run through LangGraph's ToolNode against the in-memory dataset instead of Postgres."""
 
-import pandas as pd
 import pytest
 from langchain_core.messages import AIMessage
 from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
 
-from marginpilot import warehouse
 from marginpilot.agent.state import AgentState
 from marginpilot.tools import ALL_TOOLS, tools_for_role
 
-RAW_TABLES = ("fact_sales", "fx_rates", "dim_product", "dim_region")
-
-
-@pytest.fixture(autouse=True)
-def in_memory_warehouse(monkeypatch, sales_eur, dataset):
-    def load_sales(regions=None, segments=None, tiers=None, start=None, end=None):
-        df = sales_eur
-        for column, values in (("region_id", regions), ("segment", segments), ("brand_tier", tiers)):
-            if values:
-                df = df[df[column].isin(values)]
-        if start is not None:
-            df = df[df.week >= start]
-        if end is not None:
-            df = df[df.week <= end]
-        return df
-
-    monkeypatch.setattr(warehouse, "load_sales", load_sales)
-    monkeypatch.setattr(warehouse, "load_raw_tables", lambda: {t: getattr(dataset, t) for t in RAW_TABLES})
-    monkeypatch.setattr(warehouse, "run_readonly", lambda sql: pd.DataFrame({"executed": [sql]}))
-
+pytestmark = pytest.mark.usefixtures("memory_warehouse")
 
 TOOLS_ONLY = (
     StateGraph(AgentState)

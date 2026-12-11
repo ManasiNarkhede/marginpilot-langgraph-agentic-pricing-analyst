@@ -7,11 +7,13 @@ from marginpilot.tools.analytics_tools import (
     estimate_price_elasticity,
     margin_bridge,
 )
+from marginpilot.tools.forecast_tool import forecast_demand
 from marginpilot.tools.sql_tools import get_schema, run_sql
 
 ALL_TOOLS: list[BaseTool] = [
     get_schema,
     run_sql,
+    forecast_demand,
     margin_bridge,
     estimate_price_elasticity,
     detect_price_anomalies,

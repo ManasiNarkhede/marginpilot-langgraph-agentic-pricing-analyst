@@ -27,14 +27,35 @@ uv run --env-file .env python -m marginpilot.cli --role analyst        # new con
 uv run --env-file .env python -m marginpilot.cli --thread 3f9a1c2b     # resume one
 ```
 
-Conversations are checkpointed in Postgres. The agent is a LangGraph loop: the analyst model decides which
-tool to call, the tool runs deterministic code, and each result gets an id (for example `[R3f9a1]`) that the
-answer cites.
+Conversations are checkpointed in Postgres.
+
+```mermaid
+flowchart TD
+    S([start]) --> R{router}
+    R -->|out of scope| X[refuse] --> E([end])
+    R -->|forecast| F[dispatch forecast_demand] --> T
+    R -->|analysis| A[analyst model]
+    A -->|tool calls| T[tools] --> C[collect results] --> A
+    A -->|answer| V{validate numbers}
+    V -->|all traced to tools| E
+    V -->|unsupported numbers, at most 2 retries| A
+```
+
+- **Router** (cheap model, structured output) refuses out-of-scope questions and sends forecasts straight to
+  the forecast tool, which runs one task per region in parallel (LangGraph `Send`).
+- **Tools** run deterministic code; each result gets an id such as `[R3f9a1]` that the answer must cite.
+- **Validator** checks every number in the answer against the numbers the tools returned (within displayed
+  rounding). Unsupported numbers send the answer back with feedback; after two retries the answer is
+  delivered with a warning listing them.
+- **Budgets**: at most 12 tool calls and 40k tokens per question, then the model must answer without tools.
+  Recursion limit 40. Database connections retry with backoff; the analyst model falls back to a second
+  provider.
 
 | Tool | Roles | Purpose |
 |---|---|---|
 | `get_schema` | all | Tables and views the role may query, with columns and data range |
 | `run_sql` | all | One guarded, read-only SELECT (table allow-list per role, blocked functions, 1000-row limit, 5 s timeout) |
+| `forecast_demand` | all | Weekly units per region and segment, champion model per series, vs last year |
 | `margin_bridge` | analyst, approver | Why margin changed between two periods |
 | `estimate_price_elasticity` | analyst, approver | Price sensitivity, with an optional price what-if |
 | `detect_price_anomalies` | analyst, approver | Mis-keyed prices and impossible discounts |

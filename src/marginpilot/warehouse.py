@@ -1,18 +1,22 @@
 """Read-only data access for the agent's tools. Every query runs as the mp_reader role."""
 
 import re
+import time
 from collections.abc import Sequence
 
 import pandas as pd
+import psycopg
 
 from marginpilot.config import get_settings
 from marginpilot.db import connect, read_frame
 
+REGIONS = ("EU-W", "EU-N", "UK", "NA", "IN", "BR")
 SALES_COLUMNS = (
     "week, sku_id, region_id, segment, season_type, brand_tier, units, list_price_lc, discount_pct, "
     "net_price_lc, eur_per_lc, unit_cost_eur, promo_flag"
 )
 FIXED_QUERY_TIMEOUT_MS = 60_000  # deterministic tool queries; LLM-written SQL keeps the role's 5 s limit
+CONNECT_ATTEMPTS = 3
 
 
 def period_bounds(period: str) -> tuple[pd.Timestamp, pd.Timestamp]:
@@ -76,13 +80,35 @@ def data_range() -> tuple[pd.Timestamp, pd.Timestamp]:
     return pd.Timestamp(first), pd.Timestamp(last)
 
 
+def load_promo_calendar(regions: Sequence[str]) -> pd.DataFrame:
+    """Planned promotions, history and future, for the given regions."""
+    return _fixed_query(
+        "SELECT week, sku_id, region_id FROM promo_calendar WHERE region_id = ANY(%(regions)s)",
+        {"regions": list(regions)},
+    )
+
+
+def load_products() -> pd.DataFrame:
+    return _fixed_query("SELECT sku_id, segment, season_type, brand_tier FROM dim_product")
+
+
 def run_readonly(sql: str) -> pd.DataFrame:
     """LLM-written SQL that already passed the guard. Uses the role's own 5 s timeout."""
-    with connect(get_settings().reader_database_url) as conn:
+    with _connect() as conn:
         return read_frame(conn, sql)
 
 
 def _fixed_query(sql: str, params: dict | None = None) -> pd.DataFrame:
-    options = f"-c statement_timeout={FIXED_QUERY_TIMEOUT_MS}"
-    with connect(get_settings().reader_database_url, options=options) as conn:
+    with _connect(options=f"-c statement_timeout={FIXED_QUERY_TIMEOUT_MS}") as conn:
         return read_frame(conn, sql, params)
+
+
+def _connect(**kwargs) -> psycopg.Connection:
+    """Connect as the reader, retrying transient connection failures with backoff."""
+    dsn = get_settings().reader_database_url
+    for attempt in range(CONNECT_ATTEMPTS - 1):
+        try:
+            return connect(dsn, connect_timeout=5, **kwargs)
+        except psycopg.OperationalError:
+            time.sleep(0.5 * 2**attempt)
+    return connect(dsn, connect_timeout=5, **kwargs)

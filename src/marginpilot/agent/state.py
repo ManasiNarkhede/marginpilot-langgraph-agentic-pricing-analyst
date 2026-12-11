@@ -11,3 +11,9 @@ class AgentState(TypedDict, total=False):
     messages: Annotated[list[AnyMessage], add_messages]  # conversation, checkpointed per thread
     role: Role
     results: Annotated[list[dict], operator.add]  # tool artifacts, citable by id
+    route: dict  # router decision for the current turn
+    grounding: dict  # validator verdict on the latest answer
+    # Per-turn counters, reset by the router
+    tool_calls: int
+    turn_tokens: int
+    replans: int
