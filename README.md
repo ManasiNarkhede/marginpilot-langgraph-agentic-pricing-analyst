@@ -34,6 +34,21 @@ uv run pytest
 | GT-4 | Data-quality defects: duplicate loads, a missing UK week, NULL costs, stale FX rates |
 | GT-6 | Known price elasticity per tier: premium -0.8, mid -1.3, budget -2.0 |
 
+## Analytics
+
+Deterministic, unit-tested functions in `marginpilot.analytics` that the agent's tools call. The LLM never
+computes numbers itself.
+
+| Module | What it does |
+|---|---|
+| `margin_bridge` | Splits a margin change into volume, mix, price, FX, cost, new and discontinued items; reconciles exactly |
+| `elasticity` | Log-log price elasticity with SKU×region and region×season×week fixed effects, clustered errors; price what-if |
+| `anomalies` | Robust z-score of the net/list price ratio per SKU, region and promo status, plus hard price rules |
+| `data_quality` | Rules for duplicate keys, missing costs, discount range, prices, missing weeks, stale FX, unknown keys |
+
+On the synthetic data the elasticity estimates recover the true values (premium −0.85, mid −1.29,
+budget −2.01) and the anomaly detector finds all 15 planted pricing errors with no false alarms.
+
 Tables: `dim_region`, `dim_product`, `fx_rates`, `fact_sales` (raw, with defects), `promo_calendar`.
 Views: `v_sales_clean` (deduplicated, costed rows), `v_sales_eur` (EUR revenue and margin, FX carried forward),
 `v_sales_summary` (aggregate without cost, for the viewer role). The agent's SQL tool connects as the

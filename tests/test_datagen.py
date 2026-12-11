@@ -1,32 +1,8 @@
 """Checks that the generator plants each ground-truth scenario, using plain pandas only."""
 
 import pandas as pd
-import pytest
 
-from marginpilot.datagen.generate import Dataset, generate
-
-
-def clean_sales_eur(ds: Dataset) -> pd.DataFrame:
-    """Mirror of v_sales_eur: latest load per key, no NULL cost, FX carried forward."""
-    clean = (
-        ds.fact_sales.dropna(subset=["unit_cost_eur"])
-        .sort_values("loaded_at")
-        .drop_duplicates(["week", "sku_id", "region_id"], keep="last")
-        .merge(ds.dim_product, on="sku_id")
-        .merge(ds.dim_region, on="region_id")
-        .sort_values("week")
-    )
-    fx = ds.fx_rates.sort_values("week")
-    df = pd.merge_asof(clean, fx, on="week", by="currency")
-    df["revenue_eur"] = df.units * df.net_price_lc * df.eur_per_lc
-    df["margin_eur"] = df.units * (df.net_price_lc * df.eur_per_lc - df.unit_cost_eur)
-    df["quarter"] = df.week.dt.to_period("Q").astype(str)
-    return df
-
-
-@pytest.fixture(scope="module")
-def sales(dataset) -> pd.DataFrame:
-    return clean_sales_eur(dataset)
+from marginpilot.datagen.generate import generate
 
 
 def test_dimensions(dataset):
@@ -39,14 +15,14 @@ def test_generation_is_deterministic(dataset):
     pd.testing.assert_frame_equal(generate().fact_sales, dataset.fact_sales)
 
 
-def test_winter_tyres_only_in_winter_markets(sales):
-    winter_regions = set(sales.loc[sales.season_type == "winter", "region_id"])
+def test_winter_tyres_only_in_winter_markets(sales_eur):
+    winter_regions = set(sales_eur.loc[sales_eur.season_type == "winter", "region_id"])
     assert winter_regions == {"EU-W", "EU-N", "UK", "NA"}
 
 
-def test_gt1_margin_falls_with_mix_shift_and_cost_rise(sales, dataset):
+def test_gt1_margin_falls_with_mix_shift_and_cost_rise(sales_eur, dataset):
     gt = dataset.ground_truth["GT1_mix_and_cost"]
-    eu = sales[(sales.region_id == gt["region_id"]) & (sales.segment == gt["segment"])]
+    eu = sales_eur[(sales_eur.region_id == gt["region_id"]) & (sales_eur.segment == gt["segment"])]
     base, curr = (eu[eu.quarter == q] for q in (gt["base_quarter"], gt["current_quarter"]))
 
     assert curr.margin_eur.sum() < base.margin_eur.sum()
@@ -62,9 +38,9 @@ def test_gt1_margin_falls_with_mix_shift_and_cost_rise(sales, dataset):
     assert 0.04 < cost_change.median() < 0.12
 
 
-def test_gt2_brazil_units_up_but_eur_revenue_down(sales, dataset):
+def test_gt2_brazil_units_up_but_eur_revenue_down(sales_eur, dataset):
     gt = dataset.ground_truth["GT2_brl_fx_shock"]
-    br = sales[sales.region_id == gt["region_id"]]
+    br = sales_eur[sales_eur.region_id == gt["region_id"]]
     base, curr = (br[br.quarter == q] for q in (gt["base_quarter"], gt["current_quarter"]))
     assert curr.units.sum() > base.units.sum()
     assert curr.revenue_eur.sum() < base.revenue_eur.sum()
