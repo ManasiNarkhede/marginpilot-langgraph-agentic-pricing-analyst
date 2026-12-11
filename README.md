@@ -20,6 +20,29 @@ uv run --env-file .env python -m marginpilot.datagen.load   # generate and load 
 uv run pytest
 ```
 
+## Chat with the agent
+
+```bash
+uv run --env-file .env python -m marginpilot.cli --role analyst        # new conversation
+uv run --env-file .env python -m marginpilot.cli --thread 3f9a1c2b     # resume one
+```
+
+Conversations are checkpointed in Postgres. The agent is a LangGraph loop: the analyst model decides which
+tool to call, the tool runs deterministic code, and each result gets an id (for example `[R3f9a1]`) that the
+answer cites.
+
+| Tool | Roles | Purpose |
+|---|---|---|
+| `get_schema` | all | Tables and views the role may query, with columns and data range |
+| `run_sql` | all | One guarded, read-only SELECT (table allow-list per role, blocked functions, 1000-row limit, 5 s timeout) |
+| `margin_bridge` | analyst, approver | Why margin changed between two periods |
+| `estimate_price_elasticity` | analyst, approver | Price sensitivity, with an optional price what-if |
+| `detect_price_anomalies` | analyst, approver | Mis-keyed prices and impossible discounts |
+| `check_data_quality` | all | Data-quality rules on the raw tables |
+
+SQL written by the model runs as the read-only `mp_reader` role; the guard in `guards/sql_guard.py` is a
+second layer that rejects anything but a single SELECT over tables the role may read.
+
 ## Data
 
 `marginpilot.datagen` generates four years of weekly sales for 200 tyre SKUs across 6 regions

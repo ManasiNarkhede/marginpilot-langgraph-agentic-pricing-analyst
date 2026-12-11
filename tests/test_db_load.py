@@ -2,23 +2,8 @@
 
 import psycopg
 import pytest
-from psycopg.conninfo import conninfo_to_dict
 
 from marginpilot.config import get_settings
-from marginpilot.datagen.load import load
-from marginpilot.db import connect
-
-
-@pytest.fixture(scope="module")
-def db(dataset):
-    settings = get_settings()
-    try:
-        conn = connect(connect_timeout=3, autocommit=True)
-    except psycopg.OperationalError:
-        pytest.skip("Postgres is not reachable")
-    with conn:
-        load(conn, dataset, conninfo_to_dict(settings.reader_database_url)["password"])
-        yield conn
 
 
 def count(conn, relation: str) -> int:

@@ -1,0 +1,52 @@
+"""Tool result contract.
+
+Every tool returns (content, artifact):
+- content: what the model reads, starting with a result id such as [R3f9a1] that answers cite;
+- artifact: stored in graph state, including every number the model was shown, for grounding checks.
+"""
+
+import uuid
+
+import numpy as np
+import pandas as pd
+
+MAX_ROWS = 30
+
+
+class ToolDenied(PermissionError):
+    pass
+
+
+def require_role(state: dict, allowed: set[str]) -> None:
+    role = state.get("role", "viewer")
+    if role not in allowed:
+        raise ToolDenied(f"Role '{role}' may not use this tool.")
+
+
+def tool_result(tool: str, args: dict, sections: dict[str, pd.DataFrame], note: str = "") -> tuple[str, dict]:
+    result_id = "R" + uuid.uuid4().hex[:5]
+    parts, numbers, rows = [f"[{result_id}] {tool}"], [], {}
+    for title, df in sections.items():
+        shown = df.head(MAX_ROWS).apply(_dates_as_text).round(2)
+        suffix = f" (first {MAX_ROWS} of {len(df)} rows)" if len(df) > MAX_ROWS else ""
+        parts.append(f"## {title}{suffix}\n{shown.to_csv(index=False).strip()}")
+        values = shown.select_dtypes("number").to_numpy(dtype=float).ravel()
+        numbers.extend(values[~np.isnan(values)].tolist())
+        rows[title] = shown.astype(object).where(shown.notna(), None).to_dict("records")
+    if note:
+        parts.append(note)
+    content = "\n\n".join(parts)
+    return content, {
+        "id": result_id,
+        "tool": tool,
+        "args": args,
+        "content": content,
+        "numbers": numbers,
+        "rows": rows,
+    }
+
+
+def _dates_as_text(column: pd.Series) -> pd.Series:
+    if pd.api.types.is_datetime64_any_dtype(column):
+        return column.dt.strftime("%Y-%m-%d")
+    return column

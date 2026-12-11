@@ -1,0 +1,40 @@
+"""Warehouse queries against Postgres. Skipped when Postgres is not running."""
+
+import pandas as pd
+import pytest
+
+from marginpilot import warehouse
+
+
+def test_period_bounds():
+    assert warehouse.period_bounds("2025-Q3") == (pd.Timestamp("2025-07-01"), pd.Timestamp("2025-09-30"))
+    assert warehouse.period_bounds("2025-07") == (pd.Timestamp("2025-07-01"), pd.Timestamp("2025-07-31"))
+    assert warehouse.period_bounds("2025")[1] == pd.Timestamp("2025-12-31")
+
+
+def test_load_sales_filters_match_the_view(db, sales_eur):
+    start, end = warehouse.period_bounds("2025Q3")
+    rows = warehouse.load_sales(regions=["EU-W"], segments=["Passenger"], start=start, end=end)
+
+    expected = sales_eur[
+        (sales_eur.region_id == "EU-W")
+        & (sales_eur.segment == "Passenger")
+        & sales_eur.week.between(start, end)
+    ]
+    assert len(rows) == len(expected)
+    assert rows.units.sum() == expected.units.sum()
+    assert pd.api.types.is_datetime64_any_dtype(rows.week)
+
+
+def test_raw_tables_and_schema(db, dataset):
+    tables = warehouse.load_raw_tables()
+    assert len(tables["fact_sales"]) == len(dataset.fact_sales)
+
+    described = warehouse.describe_tables(["dim_region", "v_sales_summary"]).set_index("table_name")
+    assert "currency text" in described.column["dim_region"]
+    assert warehouse.data_range()[1] == pd.Timestamp(dataset.ground_truth["last_week"])
+
+
+def test_run_readonly_cannot_write(db):
+    with pytest.raises(Exception, match="read-only"):
+        warehouse.run_readonly("DELETE FROM dim_region")
