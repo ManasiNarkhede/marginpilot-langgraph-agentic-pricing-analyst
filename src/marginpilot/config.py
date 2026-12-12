@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     llm_fallback_model: str = ""
     llm_timeout_s: float = 30.0
     llm_max_retries: int = 2
+    llm_max_output_tokens: int = 2000
     # Blended USD per million tokens, for cost estimates in evaluation reports
     llm_price_per_mtok: float | None = None
 

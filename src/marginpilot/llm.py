@@ -23,6 +23,7 @@ def chat_model(model: str) -> ChatOpenAI:
         base_url=s.openrouter_base_url,
         api_key=s.openrouter_api_key,
         temperature=0,
+        max_tokens=s.llm_max_output_tokens,  # without a cap, providers reserve the model's full output limit
         timeout=s.llm_timeout_s,
         max_retries=s.llm_max_retries,
     )

@@ -32,3 +32,4 @@ def test_router_model_uses_openrouter(settings):
     assert model.model_name == "some/model"
     assert str(model.openai_api_base).startswith("https://openrouter.ai")
     assert model.temperature == 0
+    assert model.max_tokens == 2000  # capped, so requests do not reserve the model's full output limit
