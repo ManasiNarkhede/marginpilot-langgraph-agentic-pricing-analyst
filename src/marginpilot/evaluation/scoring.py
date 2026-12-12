@@ -37,6 +37,7 @@ class Run:
     grounding: dict | None = None
     interrupts: list[str] = field(default_factory=list)
     replans: int = 0
+    rejected_figures: list[str] = field(default_factory=list)  # what the validator sent back, per retry
     latency_s: float = 0.0
     tokens: int = 0
     error: str | None = None

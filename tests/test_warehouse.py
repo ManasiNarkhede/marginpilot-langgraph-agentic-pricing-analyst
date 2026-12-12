@@ -48,6 +48,17 @@ def test_full_history_aggregates_fit_the_reader_time_limit(db):
     assert len(warehouse.run_readonly("SELECT * FROM v_sales_summary")) > 0
 
 
+def test_numeric_results_are_floats(db):
+    """SUM of a bigint and ROUND(numeric) return Postgres numeric (Decimal in Python); tools need real
+    numbers for grounding, otherwise correct answers are rejected as untraced."""
+    df = warehouse.run_readonly(
+        "SELECT SUM(units) AS units, ROUND(AVG(net_revenue_eur)::numeric, 2) AS revenue, "
+        "MIN(region_id) AS region FROM v_sales_summary"
+    )
+    assert pd.api.types.is_float_dtype(df.units) and pd.api.types.is_float_dtype(df.revenue)
+    assert df.region.iloc[0] == "BR"
+
+
 def test_run_readonly_cannot_write(db):
     with pytest.raises(Exception, match="read-only"):
         warehouse.run_readonly("DELETE FROM dim_region")

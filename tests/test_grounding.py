@@ -13,12 +13,19 @@ RESULTS = [{"id": "Rabc12", "numbers": [-1234567.89, 0.035, 42.0, 18.25], "args"
         ("12.5%", 12.5, 0.05),
         ("-4.1", -4.1, 0.05),
         ("2.3 million", 2.3e6, 0.05e6),
+        ("646.5k", 646.5e3, 50),  # lowercase units, as models often write them
+        ("1.2m", 1.2e6, 0.05e6),
+        ("2.5bn", 2.5e9, 0.05e9),
     ],
 )
 def test_extract_numbers(text, value, tolerance):
     [(_, found, tol)] = extract_numbers(text)
     assert found == pytest.approx(value)
     assert tol == pytest.approx(tolerance)
+
+
+def test_words_starting_with_a_unit_letter_are_not_units():
+    assert [value for _, value, _ in extract_numbers("over 12 months and 3 bins")] == [12.0, 3.0]
 
 
 def test_dates_quarters_weeks_and_ids_are_not_numbers():

@@ -46,6 +46,9 @@ def test_margin_bridge_explains_gt1(dataset):
     assert bridge["cost"]["eur"] < 0
     assert bridge["margin_current"]["eur"] < bridge["margin_base"]["eur"]
     assert bridge["mix"]["eur"] in message.artifact["numbers"]
+    # The total change appears only in the note; it must still count as a number the model was shown.
+    change = round(bridge["margin_current"]["eur"] - bridge["margin_base"]["eur"], 2)
+    assert any(abs(n - change) < 0.01 for n in message.artifact["numbers"])
 
 
 def test_cost_tools_are_denied_to_viewers():

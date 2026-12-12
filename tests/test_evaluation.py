@@ -8,7 +8,7 @@ from scripted import gt1_answer, route, scripted_graph
 
 from marginpilot.evaluation.cases import Case, load_cases
 from marginpilot.evaluation.expectations import expected_values
-from marginpilot.evaluation.run import run_case
+from marginpilot.evaluation.run import load_runs, run_case, run_suite
 from marginpilot.evaluation.scoring import Run, render_report, score, summarize
 from marginpilot.tools import ALL_TOOLS
 
@@ -108,3 +108,28 @@ def test_scripted_runs_cover_answers_clarifications_and_approvals(expected):
     report_md = render_report(results, summary, {"Run": "test"})
     assert "| Task success (all checks pass) | 100% of 3 cases |" in report_md
     assert "## Failures" not in report_md
+
+
+@pytest.mark.usefixtures("memory_warehouse")
+def test_suite_stops_at_a_rate_limit_and_resumes(expected, tmp_path):
+    def rate_limited(messages):
+        raise RuntimeError("Error code: 429 - free-models-per-day")
+
+    cases = [case(id="a"), case(id="b")]
+    path = tmp_path / "results.jsonl"
+    first, _ = scripted_graph([route("analysis"), route("analysis")], [AIMessage("One."), rate_limited])
+
+    runs, stopped = run_suite(first, cases, expected, path, "day-1", resume=False)
+    assert stopped
+    assert list(runs) == ["a"]
+    assert list(load_runs(path)) == ["a"]  # the rate-limited case is not saved
+
+    second, analyst = scripted_graph([route("analysis")], [AIMessage("Two.")])
+    runs, stopped = run_suite(second, cases, expected, path, "day-2", resume=True)
+    assert not stopped
+    assert len(analyst.seen) == 1  # only the remaining case ran
+    assert {case_id: run.answer for case_id, run in load_runs(path).items()} == {"a": "One.", "b": "Two."}
+
+    third, _ = scripted_graph([route("analysis")], [AIMessage("One, again.")])
+    runs, _ = run_suite(third, cases, expected, path, "day-3", resume=True, rerun={"a"})
+    assert load_runs(path)["a"].answer == "One, again."  # a re-run replaces the saved result

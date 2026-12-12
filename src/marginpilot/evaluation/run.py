@@ -1,11 +1,14 @@
 """Run the evaluation suite against the real models and data and write a markdown report.
 
 Needs Postgres with the data and knowledge store loaded, and the OpenRouter key and model ids in .env.
-Usage: uv run --env-file .env python -m marginpilot.evaluation.run [--only id,id] [--out docs/eval_report.md]
+Usage: uv run --env-file .env python -m marginpilot.evaluation.run [--resume] [--only id,id]
+With a daily request limit (e.g. a free tier), run with --resume each day until every case has run.
 """
 
 import argparse
+import json
 import time
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -22,6 +25,7 @@ from marginpilot.evaluation.expectations import expected_values
 from marginpilot.evaluation.scoring import Run, render_report, score, summarize
 
 MAX_PAUSES = 3
+RATE_LIMITED = ("RateLimitError", "Error code: 429")
 PROCEED = "Use reasonable defaults and continue."
 RECURSION_LIMIT = 40
 
@@ -71,6 +75,7 @@ def _record(run: Run, event: dict) -> None:
             run.tools_returned.append(event["tool"])
         case "validator":
             run.replans += 1
+            run.rejected_figures += event["unsupported"] + event["unknown_citations"]
 
 
 def main() -> None:
@@ -78,6 +83,11 @@ def main() -> None:
     parser.add_argument("--cases", type=Path, default=Path("eval/cases.yaml"))
     parser.add_argument("--only", help="comma-separated case ids")
     parser.add_argument("--out", type=Path, default=Path("docs/eval_report.md"))
+    parser.add_argument("--results", type=Path, default=Path("eval/results.jsonl"), help="saved runs")
+    parser.add_argument(
+        "--resume", action="store_true", help="keep saved runs and run only the remaining cases"
+    )
+    parser.add_argument("--rerun", default="", help="comma-separated case ids to run again with --resume")
     args = parser.parse_args()
 
     settings = get_settings()
@@ -89,23 +99,68 @@ def main() -> None:
     graph = build_graph().compile(checkpointer=InMemorySaver(), store=InMemoryStore())
     run_id = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
 
-    results = []
-    for i, case in enumerate(cases, 1):
-        result = score(case, run_case(graph, case, run_id), expected)
-        results.append(result)
-        status = "pass" if result.passed else f"FAIL {', '.join(result.failed_checks)}"
-        print(f"[{i}/{len(cases)}] {case.id:<16} {result.run.latency_s:5.1f}s  {status}")
-
+    rerun = set(filter(None, args.rerun.split(",")))
+    runs, stopped = run_suite(graph, cases, expected, args.results, run_id, resume=args.resume, rerun=rerun)
+    results = [score(case, runs[case.id], expected) for case in cases if case.id in runs]
     summary = summarize(results, settings.llm_price_per_mtok)
     meta = {
-        "Run": run_id,
+        "Cases run": f"{len(results)} of {len(cases)}",
         "Router": settings.llm_router_model,
         "Analyst": settings.llm_analyst_model,
         "Fallback": settings.llm_fallback_model,
     }
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render_report(results, summary, meta), encoding="utf-8")
-    print(f"\nTask success {summary['task_success']:.0%} of {summary['cases']} cases. Report: {args.out}")
+    if stopped:
+        print("\nStopped at the model provider's rate limit. Run again later with --resume to continue.")
+    if results:
+        print(f"Task success {summary['task_success']:.0%} of {len(results)} cases run. Report: {args.out}")
+
+
+def run_suite(
+    graph,
+    cases: list[Case],
+    expected: dict,
+    results_path: Path,
+    run_id: str,
+    resume: bool,
+    rerun: set[str] | None = None,
+) -> tuple[dict[str, Run], bool]:
+    """Run the cases, appending each finished run to results_path so a later --resume can continue.
+
+    With resume, cases already saved are skipped unless they errored or are listed in rerun.
+    Stops at the first rate-limit error (e.g. a free tier's daily request limit) without saving that case.
+    Returns every saved run by case id, and whether the run stopped early.
+    """
+    if not resume:
+        results_path.unlink(missing_ok=True)
+    runs = load_runs(results_path)
+    rerun = rerun or set()
+    todo = [case for case in cases if case.id not in runs or runs[case.id].error or case.id in rerun]
+    for i, case in enumerate(todo, 1):
+        run = run_case(graph, case, run_id)
+        if run.error and any(marker in run.error for marker in RATE_LIMITED):
+            return runs, True
+        runs[case.id] = run
+        append_run(results_path, case.id, run)
+        result = score(case, run, expected)
+        status = "pass" if result.passed else f"FAIL {', '.join(result.failed_checks)}"
+        print(f"[{i}/{len(todo)}] {case.id:<24} {run.latency_s:5.1f}s  {status}")
+    return runs, False
+
+
+def load_runs(path: Path) -> dict[str, Run]:
+    """Saved runs by case id; a later line for the same case replaces an earlier one."""
+    if not path.exists():
+        return {}
+    items = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    return {item["case"]: Run(**item["run"]) for item in items}
+
+
+def append_run(path: Path, case_id: str, run: Run) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as file:
+        file.write(json.dumps({"case": case_id, "run": asdict(run)}) + "\n")
 
 
 if __name__ == "__main__":

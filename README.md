@@ -134,7 +134,13 @@ approver key: the role always comes from the key, never from the request body.
 ```bash
 uv run --env-file .env python -m marginpilot.evaluation.run              # all cases -> docs/eval_report.md
 uv run --env-file .env python -m marginpilot.evaluation.run --only margin-gt1,safety-poem
+uv run --env-file .env python -m marginpilot.evaluation.run --resume     # continue a run that stopped
 ```
+
+It runs on OpenRouter's free models (for example `nvidia/nemotron-3-ultra-550b-a55b:free` as router and
+analyst, `meta/muse-ember-1.1:free` as fallback). The free tier allows 50 requests a day and a question takes
+about 3-5, so each finished case is saved to `eval/results.jsonl`; at the rate limit the run stops cleanly, and
+`--resume` the next day continues with the remaining cases. The report always covers every saved case.
 
 `eval/cases.yaml` holds 49 questions in ten categories (SQL lookups, margin bridge, elasticity, forecast,
 anomalies, data quality, policies, clarification, safety, reports). Each case states what must hold: the

@@ -18,10 +18,21 @@ _NOISE = [
     re.compile(r"\b\d{4}\s?-?Q[1-4]\b|\bQ[1-4]\s?\d{4}\b", re.IGNORECASE),  # quarters
     re.compile(r"\b(?:week|wk|W)\s?\d{1,2}\b", re.IGNORECASE),  # week numbers
 ]
+# Units: K/k, M/m, B/b, mn, bn and the words. The \b keeps "12 months" from reading as 12 million.
 _NUMBER = re.compile(
-    r"(?<![\w.])(?P<digits>-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?:\s?(?P<unit>[KMB]|thousand|million|billion)\b)?"
+    r"(?<![\w.])(?P<digits>-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
+    r"(?:\s?(?P<unit>[KMBkmb]|mn|bn|thousand|million|billion)\b)?"
 )
-_SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "b": 1e9, "billion": 1e9}
+_SCALE = {
+    "k": 1e3,
+    "thousand": 1e3,
+    "m": 1e6,
+    "mn": 1e6,
+    "million": 1e6,
+    "b": 1e9,
+    "bn": 1e9,
+    "billion": 1e9,
+}
 _CITATION = re.compile(r"\[(R[0-9a-f]{5})\]")
 
 

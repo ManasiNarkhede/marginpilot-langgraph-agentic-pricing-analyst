@@ -2,13 +2,16 @@
 
 Every tool returns (content, artifact):
 - content: what the model reads, starting with a result id such as [R3f9a1] that answers cite;
-- artifact: stored in graph state, including every number the model was shown, for grounding checks.
+- artifact: stored in graph state, including every number the model was shown (tables, notes and passages),
+  for grounding checks.
 """
 
 import uuid
 
 import numpy as np
 import pandas as pd
+
+from marginpilot.guards.grounding import extract_numbers
 
 MAX_ROWS = 30
 
@@ -42,6 +45,7 @@ def tool_result(
         rows[title] = shown.astype(object).where(shown.notna(), None).to_dict("records")
     if note:
         parts.append(note)
+        numbers.extend(value for _, value, _ in extract_numbers(note))  # e.g. "Total change: -646547.14 EUR."
     content = "\n\n".join(parts)
     return content, {
         "id": result_id,

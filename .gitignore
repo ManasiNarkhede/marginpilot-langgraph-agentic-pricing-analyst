@@ -24,4 +24,5 @@ data/
 mlruns/
 mlruns.db
 mlartifacts/
+eval/results.jsonl
 outbox/
