@@ -15,5 +15,32 @@ services:
       timeout: 5s
       retries: 10
 
+  api:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Inside the compose network the database is reached by its service name.
+      DATABASE_URL: postgresql://mp:mp@db:5432/marginpilot
+      READER_DATABASE_URL: postgresql://mp_reader:mp_reader@db:5432/marginpilot
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    volumes:
+      - outbox:/app/outbox
+      - hf-cache:/app/.cache/huggingface
+
+  web:
+    build: ./frontend
+    depends_on:
+      - api
+    ports:
+      - "8080:80"
+
 volumes:
   pgdata:
+  outbox:
+  hf-cache:

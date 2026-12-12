@@ -5,13 +5,26 @@ It answers questions with SQL, margin decomposition, price elasticity, forecasti
 tools and a policy knowledge base, checks every number against tool outputs, and asks a human before
 publishing reports.
 
-All data in this project is synthetic.
+All data in this project is synthetic. Design and trade-offs: [docs/architecture.md](docs/architecture.md);
+limits and safe use: [docs/limitations.md](docs/limitations.md).
 
-> Status: in development.
+## Run everything with Docker
 
-## Quick start
+Requirements: Docker Desktop.
 
-Requirements: [uv](https://docs.astral.sh/uv/), Docker Desktop.
+```bash
+cp .env.example .env    # fill in OPENROUTER_API_KEY, the LLM_*_MODEL ids and API_KEYS
+docker compose up -d --build
+docker compose run --rm api python -m marginpilot.datagen.load   # synthetic data, first run only
+docker compose run --rm api python -m marginpilot.rag.store      # policy embeddings, first run only
+```
+
+Open http://localhost:8080 and sign in with a key from `API_KEYS`. The API is on http://localhost:8000
+(docs at `/docs`). Approved reports are kept in the `outbox` volume.
+
+## Develop locally
+
+Requirements: [uv](https://docs.astral.sh/uv/), Docker Desktop, Node 24.
 
 ```bash
 uv sync                      # installs Python 3.12 and dependencies into .venv
