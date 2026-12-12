@@ -1,5 +1,5 @@
-DROP VIEW IF EXISTS v_sales_summary, v_sales_eur, v_sales_clean;
-DROP TABLE IF EXISTS fact_sales, promo_calendar, fx_rates, dim_product, dim_region;
+-- CASCADE also drops the views built on these tables, whether plain or materialized.
+DROP TABLE IF EXISTS fact_sales, promo_calendar, fx_rates, dim_product, dim_region CASCADE;
 
 CREATE TABLE dim_region (
     region_id text PRIMARY KEY,

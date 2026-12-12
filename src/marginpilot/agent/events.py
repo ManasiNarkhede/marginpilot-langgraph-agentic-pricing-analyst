@@ -29,18 +29,30 @@ def progress_events(update: dict) -> Iterator[dict]:
 
 
 def final_event(snapshot: StateSnapshot) -> dict:
-    """The answer with the results it cites, or the pending request when the graph is paused."""
-    if snapshot.interrupts:
-        return {"type": "interrupt", "request": snapshot.interrupts[0].value}
+    """The answer, or the pending request when the graph is paused, with the results the text cites."""
     values = snapshot.values
+    if snapshot.interrupts:
+        request = snapshot.interrupts[0].value
+        return {
+            "type": "interrupt",
+            "request": request,
+            "results": _cited(request.get("preview", ""), values),
+        }
     text = values["messages"][-1].text
-    cited = [r for r in values.get("results", []) if f"[{r['id']}]" in text]
     return {
         "type": "answer",
         "text": text,
         "grounding": values.get("grounding") or None,
-        "results": [{key: r[key] for key in ("id", "tool", "args", "rows")} for r in cited],
+        "results": _cited(text, values),
     }
+
+
+def _cited(text: str, values: dict) -> list[dict]:
+    return [
+        {key: r[key] for key in ("id", "tool", "args", "rows")}
+        for r in values.get("results", [])
+        if f"[{r['id']}]" in text
+    ]
 
 
 def transcript(snapshot: StateSnapshot) -> list[dict]:

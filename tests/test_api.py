@@ -69,8 +69,9 @@ def test_report_approval_needs_an_approver_key(api):
     client = api([route("report")], gt1_answer())
     stream = events(chat(client, ANALYST, "Prepare a margin report"))
     thread_id = stream[0]["thread_id"]
-    assert stream[-1] == {"type": "interrupt", "request": stream[-1]["request"]}
+    assert stream[-1]["type"] == "interrupt"
     assert stream[-1]["request"]["type"] == "approve_report"
+    assert [r["tool"] for r in stream[-1]["results"]] == ["margin_bridge"]  # the draft's sources, for review
 
     forged = resume(client, ANALYST, thread_id, {"action": "approve", "role": "approver"})
     assert forged.status_code == 403
@@ -78,6 +79,7 @@ def test_report_approval_needs_an_approver_key(api):
 
     published = events(resume(client, APPROVER, thread_id, {"action": "approve"}))
     assert published[-1]["text"].startswith("Report published:")
+    assert published[-1]["grounding"] is None  # no figures in the outcome, so no stale verdict
 
 
 def test_threads_are_private_to_their_owner(api):

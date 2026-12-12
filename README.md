@@ -80,6 +80,20 @@ flowchart TD
 SQL written by the model runs as the read-only `mp_reader` role; the guard in `guards/sql_guard.py` is a
 second layer that rejects anything but a single SELECT over tables the role may read.
 
+## Web app
+
+```bash
+uv run --env-file .env uvicorn marginpilot.api.app:app --port 8000   # API
+cd frontend && npm install && npm run dev                           # UI at http://localhost:5173
+```
+
+React + TypeScript (Vite), no UI or chart library. Sign in with an API key from `API_KEYS`. Each answer shows
+the agent's steps as they stream in (the tread rail on the left), the answer with its result ids, and whether
+every number was traced to a tool result. Clicking a result id opens the tables behind it, with a chart for
+margin bridges and forecasts. Clarifying questions and report approvals appear as cards; only an approver key
+sees "Publish report". Conversations can be reopened by id, for example by an approver reviewing an analyst's
+report. The dev server proxies `/api` to the API on port 8000.
+
 ## HTTP API
 
 ```bash
@@ -158,8 +172,9 @@ beats the current champion.
 
 Tables: `dim_region`, `dim_product`, `fx_rates`, `fact_sales` (raw, with defects), `promo_calendar`.
 Views: `v_sales_clean` (deduplicated, costed rows), `v_sales_eur` (EUR revenue and margin, FX carried forward),
-`v_sales_summary` (aggregate without cost, for the viewer role). The agent's SQL tool connects as the
-read-only role `mp_reader` with a 5 s statement timeout.
+`v_sales_summary` (aggregate without cost, for the viewer role). `v_sales_eur` and `v_sales_summary` are
+materialized and indexed (rebuilt by the loader), so whole-history aggregates take about 0.1 s instead of
+timing out. The agent's SQL tool connects as the read-only role `mp_reader` with a 5 s statement timeout.
 
 Check the LLM connection (traced in LangSmith if `LANGSMITH_TRACING=true`):
 

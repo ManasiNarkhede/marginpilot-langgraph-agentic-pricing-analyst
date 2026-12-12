@@ -66,14 +66,20 @@ def load_raw_tables() -> dict[str, pd.DataFrame]:
     return frames
 
 
+DESCRIBE_SQL = """
+SELECT c.relname AS table_name, a.attname AS column_name, format_type(a.atttypid, a.atttypmod) AS data_type
+FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+JOIN pg_attribute a ON a.attrelid = c.oid
+WHERE n.nspname = 'public' AND c.relname = ANY(%(tables)s) AND a.attnum > 0 AND NOT a.attisdropped
+ORDER BY c.relname, a.attnum
+"""
+
+
 def describe_tables(tables: Sequence[str]) -> pd.DataFrame:
-    """One row per table with its columns and types."""
-    columns = query(
-        "SELECT table_name, column_name, data_type FROM information_schema.columns "
-        "WHERE table_schema = 'public' AND table_name = ANY(%(tables)s) "
-        "ORDER BY table_name, ordinal_position",
-        {"tables": list(tables)},
-    )
+    """One row per table, view or materialized view with its columns and types.
+    (information_schema.columns does not list materialized views, so pg_catalog is used.)"""
+    columns = query(DESCRIBE_SQL, {"tables": list(tables)})
     described = columns.assign(column=columns.column_name + " " + columns.data_type)
     return described.groupby("table_name", as_index=False).column.agg(", ".join)
 

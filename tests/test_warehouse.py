@@ -30,9 +30,22 @@ def test_raw_tables_and_schema(db, dataset):
     tables = warehouse.load_raw_tables()
     assert len(tables["fact_sales"]) == len(dataset.fact_sales)
 
-    described = warehouse.describe_tables(["dim_region", "v_sales_summary"]).set_index("table_name")
+    described = warehouse.describe_tables(["dim_region", "v_sales_eur", "v_sales_summary"]).set_index(
+        "table_name"
+    )
     assert "currency text" in described.column["dim_region"]
+    assert "margin_eur double precision" in described.column["v_sales_eur"]  # materialized views are listed
+    assert "net_revenue_eur double precision" in described.column["v_sales_summary"]
     assert warehouse.data_range()[1] == pd.Timestamp(dataset.ground_truth["last_week"])
+
+
+def test_full_history_aggregates_fit_the_reader_time_limit(db):
+    """LLM-written SQL runs with a 5 s limit; whole-history aggregates must stay well inside it."""
+    by_region = warehouse.run_readonly(
+        "SELECT region_id, SUM(margin_eur) AS margin FROM v_sales_eur GROUP BY 1"
+    )
+    assert len(by_region) == 6
+    assert len(warehouse.run_readonly("SELECT * FROM v_sales_summary")) > 0
 
 
 def test_run_readonly_cannot_write(db):

@@ -223,18 +223,19 @@ def approval(state: AgentState) -> Command[Literal["publish", "analyst", "__end_
     action = decision.get("action")
     if action == "approve" and decision.get("role") == "approver":
         return Command(goto="publish")
+    # The outcome messages carry no figures, so the report's grounding verdict no longer applies.
     if action == "approve":
-        return Command(goto=END, update={"messages": [AIMessage(NOT_APPROVER)]})
+        return Command(goto=END, update={"messages": [AIMessage(NOT_APPROVER)], "grounding": {}})
     if action == "revise":
         comment = HumanMessage(f"Revise the report: {decision.get('comment', '')}")
         return Command(goto="analyst", update={"messages": [comment]})
-    return Command(goto=END, update={"messages": [AIMessage(REJECTED)]})
+    return Command(goto=END, update={"messages": [AIMessage(REJECTED)], "grounding": {}})
 
 
 def publish(state: AgentState, config: RunnableConfig) -> dict:
     report = state["messages"][-1].text
     published = reports.publish(report, state.get("results", []), config["configurable"]["thread_id"])
-    return {"messages": [AIMessage(f"Report published: {published.path}")]}
+    return {"messages": [AIMessage(f"Report published: {published.report_id}")], "grounding": {}}
 
 
 def _conversation(messages: list[AnyMessage]) -> list[AnyMessage]:

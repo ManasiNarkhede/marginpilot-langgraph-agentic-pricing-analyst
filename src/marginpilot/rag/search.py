@@ -11,10 +11,14 @@ RRF_K = 60
 MIN_SIMILARITY = 0.6  # cosine similarity for bge-small; tune on the evaluation set
 TOP_K = 4
 
+# Keyword query: the question's stemmed words joined with OR, so a passage matching some of them still ranks
+# (an AND query rarely matches anything for a natural-language question).
 CANDIDATES_SQL = """
 SELECT doc, section, content,
        1 - (embedding <=> %(vector)s::vector) AS similarity,
-       ts_rank_cd(tsv, websearch_to_tsquery('english', %(text)s)) AS keyword_rank
+       ts_rank_cd(
+           tsv, replace(plainto_tsquery('english', %(text)s)::text, ' & ', ' | ')::tsquery
+       ) AS keyword_rank
 FROM kb_chunks
 """
 
