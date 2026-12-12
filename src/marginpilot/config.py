@@ -13,7 +13,8 @@ class ApiUser(BaseModel):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # Empty values in .env (e.g. "LLM_PRICE_PER_MTOK=") fall back to the defaults below.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
 
     database_url: str = "postgresql://mp:mp@localhost:5432/marginpilot"
     reader_database_url: str = "postgresql://mp_reader:mp_reader@localhost:5432/marginpilot"
@@ -26,6 +27,8 @@ class Settings(BaseSettings):
     llm_fallback_model: str = ""
     llm_timeout_s: float = 30.0
     llm_max_retries: int = 2
+    # Blended USD per million tokens, for cost estimates in evaluation reports
+    llm_price_per_mtok: float | None = None
 
     # Per-turn limits for the agent
     max_tool_calls: int = 12

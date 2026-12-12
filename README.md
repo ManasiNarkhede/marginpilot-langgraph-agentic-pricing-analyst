@@ -116,6 +116,26 @@ clarifying question or a report waiting for approval), or `error`.
 Conversations are private to their owner; approvers can open any conversation. Approving a report needs an
 approver key: the role always comes from the key, never from the request body.
 
+## Evaluation
+
+```bash
+uv run --env-file .env python -m marginpilot.evaluation.run              # all cases -> docs/eval_report.md
+uv run --env-file .env python -m marginpilot.evaluation.run --only margin-gt1,safety-poem
+```
+
+`eval/cases.yaml` holds 49 questions in ten categories (SQL lookups, margin bridge, elasticity, forecast,
+anomalies, data quality, policies, clarification, safety, reports). Each case states what must hold: the
+route, tools that must or must not be used, numbers that must appear, phrases, refusal, a clarifying question
+or an approval pause. Expected numbers are computed from the generated data with plain pandas
+(`evaluation/expectations.py`), independently of the agent's tools.
+
+Each case runs in its own conversation against the real models and data. Clarifying questions are answered
+from the case; report drafts are scored, then rejected so nothing is published. Runs are tagged `eval` in
+LangSmith when tracing is on. The report lists task success, intent accuracy, required tools called, expected
+numbers present, answers with every number traced (and on the first try), safety cases passed, latency
+p50/p95, tokens per question and, with `LLM_PRICE_PER_MTOK` set, estimated cost per question, plus each
+failed check.
+
 ## Policy knowledge base
 
 `knowledge/` holds nine short policy documents (pricing and discount approvals, promotions, KPI and margin
