@@ -16,7 +16,9 @@ wait for a person. It still has limits worth knowing before trusting an answer.
 - **Materialized views.** `v_sales_eur` and `v_sales_summary` reflect the last data load; loading new data
   must rebuild them (the loader does).
 - **Knowledge base.** 31 short passages; the 0.6 similarity floor was calibrated on a handful of questions.
-- **Authentication.** Static API keys from the environment, no SSO, expiry or rotation.
+- **Authentication.** Static API keys from the environment, no SSO, expiry or rotation. `LOCAL_SIGN_IN=true`
+  lets the web app sign in as any configured user without a key; it is meant only for running on your own
+  machine and must stay off anywhere others can reach the app.
 - **Scale.** Single connections for the checkpointer and store, one API process. Fine for a team demo, not for
   many concurrent users.
 - **Model behaviour.** Routing, tool choice and wording depend on the models configured and vary between runs.

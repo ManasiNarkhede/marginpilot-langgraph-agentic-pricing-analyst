@@ -39,9 +39,14 @@ class ResumeRequest(BaseModel):
     value: Any  # clarification: the answer text; report approval: {"action": ..., "comment": ...}
 
 
-def create_app(graph=None, api_keys: Mapping[str, ApiUser] | None = None) -> FastAPI:
-    """graph: a compiled graph to serve (tests). By default a Postgres-backed graph is opened at startup."""
+def create_app(
+    graph=None, api_keys: Mapping[str, ApiUser] | None = None, local_sign_in: bool | None = None
+) -> FastAPI:
+    """graph: a compiled graph to serve (tests). By default a Postgres-backed graph is opened at startup.
+    api_keys and local_sign_in override the settings (tests)."""
     settings = get_settings()
+    keys = api_keys if api_keys is not None else settings.api_keys
+    local = settings.local_sign_in if local_sign_in is None else local_sign_in
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -64,13 +69,18 @@ def create_app(graph=None, api_keys: Mapping[str, ApiUser] | None = None) -> Fas
     app.add_middleware(
         CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"]
     )
-    User = Annotated[
-        ApiUser, Depends(make_authenticator(api_keys if api_keys is not None else settings.api_keys))
-    ]
+    User = Annotated[ApiUser, Depends(make_authenticator(keys, local_sign_in=local))]
 
     @app.get("/health")
     def health() -> dict:
         return {"status": "ok"}
+
+    @app.get("/local-users")
+    def local_users() -> list[ApiUser]:
+        """Users the app may sign in as without a key (names and roles only). 404 unless LOCAL_SIGN_IN."""
+        if not local:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Local sign-in is off.")
+        return list({user.user: user for user in keys.values()}.values())
 
     @app.get("/me")
     def me(user: User) -> ApiUser:

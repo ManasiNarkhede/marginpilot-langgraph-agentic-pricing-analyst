@@ -130,6 +130,12 @@ def test_suite_stops_at_a_rate_limit_and_resumes(expected, tmp_path):
     assert len(analyst.seen) == 1  # only the remaining case ran
     assert {case_id: run.answer for case_id, run in load_runs(path).items()} == {"a": "One.", "b": "Two."}
 
-    third, _ = scripted_graph([route("analysis")], [AIMessage("One, again.")])
-    runs, _ = run_suite(third, cases, expected, path, "day-3", resume=True, rerun={"a"})
-    assert load_runs(path)["a"].answer == "One, again."  # a re-run replaces the saved result
+    # A requested re-run goes before a new case listed earlier, and max_cases caps the run.
+    third, analyst = scripted_graph([route("analysis")], [AIMessage("Two, again.")])
+    with_new = [case(id="c"), *cases]
+    run_suite(third, with_new, expected, path, "day-3", resume=True, rerun={"b"}, max_cases=1)
+    assert len(analyst.seen) == 1
+    assert {case_id: run.answer for case_id, run in load_runs(path).items()} == {
+        "a": "One.",
+        "b": "Two, again.",
+    }

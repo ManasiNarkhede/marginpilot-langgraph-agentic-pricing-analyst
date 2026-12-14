@@ -88,6 +88,9 @@ def main() -> None:
         "--resume", action="store_true", help="keep saved runs and run only the remaining cases"
     )
     parser.add_argument("--rerun", default="", help="comma-separated case ids to run again with --resume")
+    parser.add_argument(
+        "--max-cases", type=int, help="run at most this many cases now (spread a daily quota)"
+    )
     args = parser.parse_args()
 
     settings = get_settings()
@@ -100,7 +103,16 @@ def main() -> None:
     run_id = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
 
     rerun = set(filter(None, args.rerun.split(",")))
-    runs, stopped = run_suite(graph, cases, expected, args.results, run_id, resume=args.resume, rerun=rerun)
+    runs, stopped = run_suite(
+        graph,
+        cases,
+        expected,
+        args.results,
+        run_id,
+        resume=args.resume,
+        rerun=rerun,
+        max_cases=args.max_cases,
+    )
     results = [score(case, runs[case.id], expected) for case in cases if case.id in runs]
     summary = summarize(results, settings.llm_price_per_mtok)
     meta = {
@@ -125,10 +137,12 @@ def run_suite(
     run_id: str,
     resume: bool,
     rerun: set[str] | None = None,
+    max_cases: int | None = None,
 ) -> tuple[dict[str, Run], bool]:
     """Run the cases, appending each finished run to results_path so a later --resume can continue.
 
     With resume, cases already saved are skipped unless they errored or are listed in rerun.
+    max_cases limits how many cases run now (re-runs first), to leave part of a daily quota unused.
     Stops at the first rate-limit error (e.g. a free tier's daily request limit) without saving that case.
     Returns every saved run by case id, and whether the run stopped early.
     """
@@ -137,6 +151,8 @@ def run_suite(
     runs = load_runs(results_path)
     rerun = rerun or set()
     todo = [case for case in cases if case.id not in runs or runs[case.id].error or case.id in rerun]
+    todo.sort(key=lambda case: case.id not in rerun)  # requested re-runs first; otherwise file order
+    todo = todo[:max_cases] if max_cases is not None else todo
     for i, case in enumerate(todo, 1):
         run = run_case(graph, case, run_id)
         if run.error and any(marker in run.error for marker in RATE_LIMITED):

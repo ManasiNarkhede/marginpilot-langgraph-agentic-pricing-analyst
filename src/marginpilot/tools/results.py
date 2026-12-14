@@ -37,6 +37,7 @@ def tool_result(
     result_id = "R" + uuid.uuid4().hex[:5]
     parts, numbers, rows = [f"[{result_id}] {tool}"], list(text_numbers or []), {}
     for title, df in sections.items():
+        numbers.extend(value for _, value, _ in extract_numbers(title))  # e.g. "last 13 weeks"
         shown = df.head(MAX_ROWS).apply(_dates_as_text).round(2)
         suffix = f" (first {MAX_ROWS} of {len(df)} rows)" if len(df) > MAX_ROWS else ""
         parts.append(f"## {title}{suffix}\n{shown.to_csv(index=False).strip()}")

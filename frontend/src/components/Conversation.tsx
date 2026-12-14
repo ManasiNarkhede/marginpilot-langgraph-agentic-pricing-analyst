@@ -16,10 +16,12 @@ const EXAMPLES = [
 interface Props {
   api: Client;
   me: Me;
+  users: Me[] | null; // local sign-in: the users to switch between; otherwise null
+  onSwitchUser: (name: string) => void;
   onSignOut: () => void;
 }
 
-export function Conversation({ api, me, onSignOut }: Props) {
+export function Conversation({ api, me, users, onSwitchUser, onSignOut }: Props) {
   const storageKey = `marginpilot.thread.${me.user}`;
   const [threadId, setThreadId] = useState<string | undefined>(() => localStorage.getItem(storageKey) ?? undefined);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -141,12 +143,27 @@ export function Conversation({ api, me, onSignOut }: Props) {
         <button className="button" onClick={startNew} disabled={busy}>
           New conversation
         </button>
-        <span className="who">
-          {me.user} · {me.role}
-        </span>
-        <button className="button button--quiet" onClick={onSignOut}>
-          Sign out
-        </button>
+        {users ? (
+          <label className="who">
+            Signed in as
+            <select value={me.user} onChange={(e) => onSwitchUser(e.target.value)} disabled={busy}>
+              {users.map((u) => (
+                <option key={u.user} value={u.user}>
+                  {u.user} · {u.role}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <>
+            <span className="who">
+              {me.user} · {me.role}
+            </span>
+            <button className="button button--quiet" onClick={onSignOut}>
+              Sign out
+            </button>
+          </>
+        )}
       </header>
 
       <main className="conversation" aria-live="polite" aria-busy={busy}>

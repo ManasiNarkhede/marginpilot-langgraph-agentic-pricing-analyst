@@ -6,6 +6,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode
 
 from marginpilot.agent.state import AgentState
+from marginpilot.guards.grounding import check_grounding
 from marginpilot.tools import ALL_TOOLS, tools_for_role
 
 pytestmark = pytest.mark.usefixtures("memory_warehouse")
@@ -67,6 +68,11 @@ def test_elasticity_with_price_what_if():
     assert elasticity == pytest.approx(-2.0, abs=0.3)
     what_if = values(message, "price what-if, last 13 weeks", "metric")
     assert what_if["units_change_pct"]["value"] == pytest.approx((1.05**elasticity - 1) * 100, abs=0.5)
+
+    # Found in real runs: "95% confidence interval" and "last 13 weeks" were rejected as untraced.
+    result_id = message.artifact["id"]
+    answer = f"Elasticity {elasticity:.2f} (95% confidence interval) over the last 13 weeks [{result_id}]"
+    assert check_grounding(answer, [message.artifact]).ok
 
 
 def test_anomalies_include_every_planted_error(dataset):

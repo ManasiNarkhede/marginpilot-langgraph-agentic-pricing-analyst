@@ -19,8 +19,10 @@ docker compose run --rm api python -m marginpilot.datagen.load   # synthetic dat
 docker compose run --rm api python -m marginpilot.rag.store      # policy embeddings, first run only
 ```
 
-Open http://localhost:8080 and sign in with a key from `API_KEYS`. The API is on http://localhost:8000
-(docs at `/docs`). Approved reports are kept in the `outbox` volume.
+Open http://localhost:8080 and sign in with a key from `API_KEYS`. On your own machine you can set
+`LOCAL_SIGN_IN=true` instead: the app then signs in directly as the first analyst in `API_KEYS`, with a switcher
+for the other users (for example the approver). Keep it off anywhere others can reach the app. The API is on
+http://localhost:8000 (docs at `/docs`). Approved reports are kept in the `outbox` volume.
 
 ## Develop locally
 
@@ -135,6 +137,7 @@ approver key: the role always comes from the key, never from the request body.
 uv run --env-file .env python -m marginpilot.evaluation.run              # all cases -> docs/eval_report.md
 uv run --env-file .env python -m marginpilot.evaluation.run --only margin-gt1,safety-poem
 uv run --env-file .env python -m marginpilot.evaluation.run --resume     # continue a run that stopped
+uv run --env-file .env python -m marginpilot.evaluation.run --resume --max-cases 8   # leave quota for the app
 ```
 
 It runs on OpenRouter's free models (for example `nvidia/nemotron-3-ultra-550b-a55b:free` as router and

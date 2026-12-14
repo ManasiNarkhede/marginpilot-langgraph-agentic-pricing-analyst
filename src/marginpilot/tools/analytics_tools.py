@@ -113,7 +113,8 @@ def estimate_price_elasticity(
         "brand_tier": brand_tier,
         "price_change_pct": price_change_pct,
     }
-    return tool_result("estimate_price_elasticity", args, sections)
+    note = "ci95_low and ci95_high bound the 95% confidence interval of the elasticity."
+    return tool_result("estimate_price_elasticity", args, sections, note)
 
 
 @tool(response_format="content_and_artifact")

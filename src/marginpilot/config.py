@@ -45,6 +45,8 @@ class Settings(BaseSettings):
 
     # HTTP API: API key -> user and role, and the browser origins allowed to call it
     api_keys: dict[str, ApiUser] = {}
+    # Sign in as a configured user without a key. Only for running on your own machine (see api/auth.py).
+    local_sign_in: bool = False
     cors_origins: list[str] = ["http://localhost:5173"]
 
 

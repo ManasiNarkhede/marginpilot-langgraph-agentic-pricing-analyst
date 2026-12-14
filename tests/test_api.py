@@ -22,9 +22,9 @@ KEYS = {
 def api(memory_warehouse, outbox):
     clients = []
 
-    def start(router_replies: list, analyst_replies: list) -> TestClient:
+    def start(router_replies: list, analyst_replies: list, local_sign_in: bool = False) -> TestClient:
         graph, _ = scripted_graph(router_replies, analyst_replies)
-        client = TestClient(create_app(graph=graph, api_keys=KEYS))
+        client = TestClient(create_app(graph=graph, api_keys=KEYS, local_sign_in=local_sign_in))
         clients.append(client.__enter__())
         return client
 
@@ -52,6 +52,35 @@ def test_requests_need_a_valid_key(api):
     assert client.get("/me").status_code == 401
     assert client.get("/me", headers={"X-API-Key": "wrong"}).status_code == 401
     assert client.get("/me", headers={"X-API-Key": ANALYST}).json() == {"user": "anna", "role": "analyst"}
+
+
+def test_local_sign_in_is_off_by_default(api):
+    client = api([], [])
+    assert client.get("/local-users").status_code == 404
+    assert client.get("/me", headers={"X-Local-User": "anna"}).status_code == 401
+
+
+def test_local_sign_in_names_a_configured_user(api):
+    client = api([route("report")], gt1_answer(), local_sign_in=True)
+    assert client.get("/local-users").json() == [
+        {"user": "anna", "role": "analyst"},
+        {"user": "ben", "role": "analyst"},
+        {"user": "carla", "role": "approver"},
+    ]
+    assert client.get("/me", headers={"X-Local-User": "carla"}).json() == {
+        "user": "carla",
+        "role": "approver",
+    }
+    assert client.get("/me", headers={"X-Local-User": "mallory"}).status_code == 401
+
+    # Roles still apply: the analyst cannot approve, the approver can.
+    analyst, approver = {"X-Local-User": "anna"}, {"X-Local-User": "carla"}
+    started = client.post("/chat", json={"message": "Prepare a margin report"}, headers=analyst)
+    thread_id = events(started)[0]["thread_id"]
+    approve = {"value": {"action": "approve"}}
+    assert client.post(f"/threads/{thread_id}/resume", json=approve, headers=analyst).status_code == 403
+    published = client.post(f"/threads/{thread_id}/resume", json=approve, headers=approver)
+    assert events(published)[-1]["text"].startswith("Report published:")
 
 
 def test_chat_streams_progress_and_a_grounded_answer(api):
