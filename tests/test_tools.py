@@ -81,6 +81,10 @@ def test_anomalies_include_every_planted_error(dataset):
     planted = {(e["week"], e["sku_id"], e["region_id"]) for e in dataset.ground_truth["GT3_pricing_errors"]}
     assert planted <= found
 
+    # Found in real runs: the threshold, shown only in the reason text, was rejected as "60" and "0.60".
+    answer = f"Discounts above 60% (above 0.60) were flagged [{message.artifact['id']}]"
+    assert check_grounding(answer, [message.artifact]).ok
+
 
 def test_data_quality_reports_duplicates(dataset):
     rules = values(call("check_data_quality", {}), "rules", "rule")

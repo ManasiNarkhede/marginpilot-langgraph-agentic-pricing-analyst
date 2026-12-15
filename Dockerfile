@@ -16,15 +16,21 @@ ENV UV_COMPILE_BYTECODE=1 \
 RUN useradd --create-home --uid 1000 app
 WORKDIR /app
 
-# Dependencies first, so code changes do not reinstall them.
-COPY pyproject.toml uv.lock .python-version README.md ./
-RUN uv sync --frozen --no-dev --no-install-project
+# Dependencies first, from the lockfile only, so code and README changes do not reinstall them.
+# The cache mount keeps downloaded packages between builds: a changed lockfile reinstalls from the cache
+# instead of downloading everything again.
+COPY pyproject.toml uv.lock .python-version ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-project
 
+COPY README.md ./
 COPY src ./src
 COPY knowledge ./knowledge
-RUN uv sync --frozen --no-dev \
+# Only the folders the app writes to change owner: chown on the whole /app would copy the environment.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev \
     && mkdir -p outbox data .cache/huggingface \
-    && chown -R app:app /app
+    && chown -R app:app outbox data .cache
 
 USER app
 EXPOSE 8000

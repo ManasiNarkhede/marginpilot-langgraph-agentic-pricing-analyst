@@ -43,6 +43,8 @@ def tool_result(
         parts.append(f"## {title}{suffix}\n{shown.to_csv(index=False).strip()}")
         values = shown.select_dtypes("number").to_numpy(dtype=float).ravel()
         numbers.extend(values[~np.isnan(values)].tolist())
+        for cell in shown.select_dtypes(exclude="number").astype(str).to_numpy().ravel():
+            numbers.extend(value for _, value, _ in extract_numbers(cell))  # e.g. "discount above 60%"
         rows[title] = shown.astype(object).where(shown.notna(), None).to_dict("records")
     if note:
         parts.append(note)

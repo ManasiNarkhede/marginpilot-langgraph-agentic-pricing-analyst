@@ -11,9 +11,13 @@ import pandas as pd
 KEY = ["week", "sku_id", "region_id"]
 MAD_TO_SD = 1.4826
 MIN_MAD = 0.02
+Z_THRESHOLD = 5.0
+MAX_DISCOUNT = 0.6
 
 
-def price_anomalies(rows: pd.DataFrame, z_threshold: float = 5.0, max_discount: float = 0.6) -> pd.DataFrame:
+def price_anomalies(
+    rows: pd.DataFrame, z_threshold: float = Z_THRESHOLD, max_discount: float = MAX_DISCOUNT
+) -> pd.DataFrame:
     """rows: week, sku_id, region_id, list_price_lc, discount_pct, net_price_lc, promo_flag.
 
     Returns one row per anomaly, most extreme first, with the expected net price and the reasons.

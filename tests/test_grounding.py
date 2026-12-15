@@ -30,6 +30,12 @@ def test_words_starting_with_a_unit_letter_are_not_units():
 
 def test_dates_quarters_weeks_and_ids_are_not_numbers():
     assert extract_numbers("On 2025-07-01, in 2025Q3, Q3 2025, week 47 and 2025-11 [R3f9a1]") == []
+    # Found in real runs: the days of dates written in words were rejected as figures.
+    assert extract_numbers("27 July 2026, Sep 14, Nov. 16th and 2 Mar 2026") == []
+    assert [value for _, value, _ in extract_numbers("March sales were 35 units, 27 Marketing leads")] == [
+        35.0,
+        27.0,
+    ]
 
 
 def test_grounded_answer_passes():

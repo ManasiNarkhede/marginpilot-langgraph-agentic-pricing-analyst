@@ -50,6 +50,7 @@ def forecast_region(task: RegionTask) -> dict:
     backtest = fc.backtest(series, exog, h=h, n_windows=BACKTEST_WINDOWS)
     result = fc.forecast(series, backtest.champions, exog, h=h)
     drivers = result.drivers.head(3).rename_axis("feature").reset_index(name="mean_abs_shap")
+    drivers["meaning"] = drivers.feature.map(fc.describe_feature)
     return {
         "region_results": [
             {

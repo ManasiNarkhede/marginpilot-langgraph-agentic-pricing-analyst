@@ -5,6 +5,7 @@ Series are weekly units per (region, segment). The planned promotion share from 
 advance, so LightGBM uses it as a future input.
 """
 
+import re
 from dataclasses import dataclass
 
 import lightgbm as lgb
@@ -146,6 +147,17 @@ def lightgbm_drivers(mlf: MLForecast, series: pd.DataFrame, exog: pd.DataFrame |
     features = mlf.preprocess(_with_exog(series, exog), static_features=[])[mlf.ts.features_order_]
     contrib = mlf.models_[LIGHTGBM].predict(features, pred_contrib=True)[:, :-1]  # last column is the bias
     return pd.Series(np.abs(contrib).mean(axis=0), index=features.columns).sort_values(ascending=False)
+
+
+def describe_feature(name: str) -> str:
+    """Plain words for a LightGBM feature name, e.g. lag52 -> units 52 weeks earlier."""
+    if lag := re.fullmatch(r"lag(\d+)", name):
+        return f"units {lag[1]} weeks earlier"
+    if rolling := re.fullmatch(r"rolling_mean_lag(\d+)_window_size(\d+)", name):
+        return f"average units over {rolling[2]} weeks, ending {rolling[1]} weeks earlier"
+    return {"_week_of_year": "week of the year", "promo_share": "share of units on planned promotion"}.get(
+        name, ""
+    )
 
 
 def _with_exog(series: pd.DataFrame, exog: pd.DataFrame | None) -> pd.DataFrame:

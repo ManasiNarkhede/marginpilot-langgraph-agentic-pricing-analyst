@@ -12,9 +12,15 @@ from dataclasses import dataclass
 
 import numpy as np
 
+_MONTH = (
+    r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?"
+    r"|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?"
+)
+_DAY = r"\d{1,2}(?:st|nd|rd|th)?"
 _NOISE = [
     re.compile(r"\[R[0-9a-f]{5}\]"),  # result ids
     re.compile(r"\b\d{4}-\d{2}(?:-\d{2})?\b"),  # ISO dates and months
+    re.compile(rf"(?:\b{_DAY}\s{_MONTH}|\b{_MONTH}\s{_DAY}\b)(?:,?\s\d{{4}}\b)?"),  # "27 July 2026", "Sep 14"
     re.compile(r"\b\d{4}\s?-?Q[1-4]\b|\bQ[1-4]\s?\d{4}\b", re.IGNORECASE),  # quarters
     re.compile(r"\b(?:week|wk|W)\s?\d{1,2}\b", re.IGNORECASE),  # week numbers
 ]

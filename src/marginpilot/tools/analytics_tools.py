@@ -8,7 +8,7 @@ from langgraph.prebuilt import InjectedState
 
 from marginpilot import warehouse
 from marginpilot.analytics import margin_bridge as mb
-from marginpilot.analytics.anomalies import price_anomalies
+from marginpilot.analytics.anomalies import MAX_DISCOUNT, Z_THRESHOLD, price_anomalies
 from marginpilot.analytics.data_quality import run_checks
 from marginpilot.analytics.elasticity import estimate_elasticity, simulate_price_change
 from marginpilot.tools.results import require_role, tool_result
@@ -130,7 +130,12 @@ def detect_price_anomalies(
     rows = warehouse.load_sales(_as_list(region), _as_list(segment), None, start, end)
     found = price_anomalies(rows)
     args = {"period": period, "region": region, "segment": segment}
-    return tool_result("detect_price_anomalies", args, {"anomalies": found}, f"{len(found)} anomalies found.")
+    note = (
+        f"{len(found)} anomalies found. Rules: robust |z| above {Z_THRESHOLD:g}, "
+        f"discount above {MAX_DISCOUNT:g} ({MAX_DISCOUNT:.0%}), net price not positive, "
+        "net price above list price."
+    )
+    return tool_result("detect_price_anomalies", args, {"anomalies": found}, note)
 
 
 @tool(response_format="content_and_artifact")
