@@ -13,8 +13,9 @@ def forecast_demand(
     regions: list[str] | None = None, segments: list[str] | None = None, horizon_weeks: int = 12
 ) -> tuple[str, dict]:
     """Forecast weekly units per region and segment for the next horizon_weeks (1-26), compared with the same
-    weeks last year. Each series uses the model that won its backtest (SeasonalNaive, MSTL, AutoTheta or
-    LightGBM). Leave regions or segments empty for all. Regions run in parallel."""
+    weeks last year. Each series uses the model that won its backtest (SeasonalNaive, MSTL, AutoTheta,
+    LightGBM, or Ensemble = the average of LightGBM and MSTL). Leave regions or segments empty for all.
+    Regions run in parallel."""
     horizon = max(1, min(MAX_HORIZON, horizon_weeks))
     state = {"regions": regions or list(warehouse.REGIONS), "segments": segments, "horizon": horizon}
     results = forecast_graph.invoke({**state, "region_results": []})["region_results"]

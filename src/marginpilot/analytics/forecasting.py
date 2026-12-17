@@ -1,5 +1,5 @@
-"""Weekly demand forecasting: statistical models and a global LightGBM, rolling-origin backtests and
-a champion model per series that must beat the seasonal-naive baseline.
+"""Weekly demand forecasting: statistical models, a global LightGBM and their average (Ensemble),
+rolling-origin backtests and a champion model per series that must beat the seasonal-naive baseline.
 
 Series are weekly units per (region, segment). The planned promotion share from the promo calendar is known in
 advance, so LightGBM uses it as a future input.
@@ -23,6 +23,8 @@ FREQ = "W-MON"
 SEASON = 52
 BASELINE = "SeasonalNaive"
 LIGHTGBM = "LightGBM"
+ENSEMBLE = "Ensemble"
+ENSEMBLE_OF = (LIGHTGBM, "MSTL")
 LEVEL = ("region_id", "segment")
 IDS = ["unique_id", "ds"]
 
@@ -92,7 +94,7 @@ def backtest(
     ml = _ml_model().cross_validation(
         df=_with_exog(series, exog), n_windows=n_windows, h=h, step_size=h, static_features=[]
     )
-    predictions = stat.merge(ml.drop(columns="y"), on=[*IDS, "cutoff"])
+    predictions = _add_ensemble(stat.merge(ml.drop(columns="y"), on=[*IDS, "cutoff"]))
     metrics = score(predictions, by=("unique_id", "model"))
     return Backtest(predictions, metrics, pick_champions(metrics))
 
@@ -128,7 +130,7 @@ def forecast(
     stat = _stat_models().forecast(df=series[["unique_id", "ds", "y"]], h=h)
     mlf = fit_lightgbm(series, exog)
     ml = mlf.predict(h=h, X_df=future_exog(series, exog, h) if exog is not None else None)
-    long = stat.merge(ml, on=IDS).melt(id_vars=IDS, var_name="model", value_name="yhat")
+    long = _add_ensemble(stat.merge(ml, on=IDS)).melt(id_vars=IDS, var_name="model", value_name="yhat")
     chosen = long.merge(
         champions.rename(columns={"champion": "model"})[["unique_id", "model"]], on=["unique_id", "model"]
     )
@@ -160,6 +162,11 @@ def describe_feature(name: str) -> str:
     return {"_week_of_year": "week of the year", "promo_share": "share of units on planned promotion"}.get(
         name, ""
     )
+
+
+def _add_ensemble(predictions: pd.DataFrame) -> pd.DataFrame:
+    """Equal-weight average of LightGBM and MSTL: their errors differ, so the average is usually steadier."""
+    return predictions.assign(**{ENSEMBLE: predictions[list(ENSEMBLE_OF)].mean(axis=1)})
 
 
 def _weeks(n: str) -> str:

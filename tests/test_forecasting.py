@@ -44,9 +44,11 @@ def test_promo_share_covers_the_forecast_horizon(series_and_exog):
 
 def test_backtest_scores_every_model(backtest, series_and_exog):
     series, _ = series_and_exog
-    models = {fc.BASELINE, "MSTL", "AutoTheta", fc.LIGHTGBM}
+    models = {fc.BASELINE, "MSTL", "AutoTheta", fc.LIGHTGBM, fc.ENSEMBLE}
     assert set(backtest.metrics.model) == models
     assert len(backtest.metrics) == len(models) * series.unique_id.nunique()
+    p = backtest.predictions
+    assert np.allclose(p[fc.ENSEMBLE], (p[fc.LIGHTGBM] + p.MSTL) / 2)
 
 
 def test_champions_never_lose_to_the_baseline(backtest):

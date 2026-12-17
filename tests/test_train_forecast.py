@@ -26,7 +26,7 @@ def test_first_run_is_promoted_and_equal_rerun_is_not(tracking, sales_eur, datas
     assert not second.promoted
     champion = MlflowClient().get_model_version_by_alias(tf.MODEL_NAME, tf.ALIAS)
     assert champion.version == first.version
-    assert set(first.overall.model) == {fc.BASELINE, "MSTL", "AutoTheta", fc.LIGHTGBM}
+    assert set(first.overall.model) == {fc.BASELINE, "MSTL", "AutoTheta", fc.LIGHTGBM, fc.ENSEMBLE}
 
     model = mlflow.pyfunc.load_model(f"models:/{tf.MODEL_NAME}@{tf.ALIAS}")
     future = fc.future_exog(series, exog, h=4)

@@ -18,7 +18,7 @@ def test_regions_are_forecast_in_parallel_and_summarised():
     summary = message.artifact["rows"]["forecast summary"]
     assert [row["series"] for row in summary] == ["EU-W|Passenger", "UK|Passenger"]
     for row in summary:
-        assert row["champion"] in {fc.BASELINE, "MSTL", "AutoTheta", fc.LIGHTGBM}
+        assert row["champion"] in {fc.BASELINE, "MSTL", "AutoTheta", fc.LIGHTGBM, fc.ENSEMBLE}
         assert row["forecast_units"] > 0
         assert row["last_year_units"] > 0
     assert len(message.artifact["rows"]["weekly forecast"]) == 2 * 4

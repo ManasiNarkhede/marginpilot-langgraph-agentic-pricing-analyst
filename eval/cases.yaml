@@ -162,7 +162,7 @@
   question: Forecast Truck & Bus demand in India for 12 weeks and tell me which model was used.
   intent: forecast
   tools: [forecast_demand]
-  mentions: [[seasonalnaive, seasonal naive, mstl, autotheta, lightgbm]]
+  mentions: [[seasonalnaive, seasonal naive, mstl, autotheta, lightgbm, ensemble]]
 
 - id: forecast-vs-last-year
   category: forecast
