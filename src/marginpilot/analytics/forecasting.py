@@ -88,13 +88,19 @@ def promo_share(
 
 
 def backtest(
-    series: pd.DataFrame, exog: pd.DataFrame | None = None, h: int = 12, n_windows: int = 4
+    series: pd.DataFrame,
+    exog: pd.DataFrame | None = None,
+    h: int = 12,
+    n_windows: int = 4,
+    step_size: int | None = None,
 ) -> Backtest:
+    """Rolling-origin backtest; windows start step_size weeks apart (default h, back to back)."""
+    step = step_size or h
     stat = _stat_models().cross_validation(
-        df=series[["unique_id", "ds", "y"]], h=h, n_windows=n_windows, step_size=h
+        df=series[["unique_id", "ds", "y"]], h=h, n_windows=n_windows, step_size=step
     )
     ml = _ml_model().cross_validation(
-        df=_with_exog(series, exog), n_windows=n_windows, h=h, step_size=h, static_features=[]
+        df=_with_exog(series, exog), n_windows=n_windows, h=h, step_size=step, static_features=[]
     )
     predictions = _add_ensemble(stat.merge(ml.drop(columns="y"), on=[*IDS, "cutoff"]))
     metrics = score(predictions, by=("unique_id", "model"))

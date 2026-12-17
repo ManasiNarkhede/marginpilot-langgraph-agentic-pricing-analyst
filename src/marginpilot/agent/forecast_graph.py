@@ -47,7 +47,9 @@ def forecast_region(task: RegionTask) -> dict:
 
     series = fc.weekly_series(rows)
     exog = fc.promo_share(warehouse.load_promo_calendar([region]), rows, warehouse.load_products())
-    backtest = fc.backtest(series, exog, h=h, n_windows=BACKTEST_WINDOWS)
+    # Two windows: the latest h weeks, and the weeks being forecast one year earlier, so model choice and
+    # ranges also reflect the coming season (h <= 26, so the windows never overlap).
+    backtest = fc.backtest(series, exog, h=h, n_windows=BACKTEST_WINDOWS, step_size=fc.SEASON - h)
     result = fc.forecast(series, backtest.champions, exog, h=h)
     drivers = result.drivers.head(3).rename_axis("feature").reset_index(name="mean_abs_shap")
     drivers["meaning"] = drivers.feature.map(fc.describe_feature)

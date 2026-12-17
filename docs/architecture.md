@@ -40,6 +40,64 @@ The forecast tool runs a subgraph that sends one task per region (`Send`), runs 
 policy, and merges results with a reducer. It is compiled without a checkpointer because its state holds
 DataFrames.
 
+- **Router** (cheap model, structured output) refuses out-of-scope questions, asks one clarifying question
+  when essential details are missing, and sends forecasts straight to the forecast tool. Empty forecast scopes
+  are filled from the user's saved defaults.
+- **Tools** run deterministic code; each result gets an id such as `[R3f9a1]` that the answer must cite.
+- **Validator** checks every number in the answer against the numbers the tools returned (within displayed
+  rounding). Unsupported numbers send the answer back with feedback; after two retries the answer is
+  delivered with a warning listing them.
+- **Reports** pause for approval with `interrupt()`. Only the `approver` role can publish; the check is in the
+  graph, not the model. Published reports are standalone HTML files in `outbox/` (answer plus the cited
+  result tables) and are posted to `REPORT_WEBHOOK_URL` when set.
+- **Memory**: the conversation is checkpointed per thread; `save_preferences` stores default regions,
+  segments and forecast horizon per user across conversations.
+- **Budgets**: at most 12 tool calls and 40k tokens per question, then the model must answer without tools.
+  Recursion limit 40. Database connections retry with backoff; the analyst model falls back to a second
+  provider.
+
+## Tools
+
+| Tool | Roles | Purpose |
+|---|---|---|
+| `get_schema` | all | Tables and views the role may query, with columns and data range |
+| `run_sql` | all | One guarded, read-only SELECT (table allow-list per role, blocked functions, 1000-row limit, 5 s timeout) |
+| `forecast_demand` | all | Weekly units per region and segment with 80% ranges, champion model per series, vs last year |
+| `margin_bridge` | analyst, approver | Why margin changed between two periods |
+| `estimate_price_elasticity` | analyst, approver | Price sensitivity, with an optional price what-if |
+| `detect_price_anomalies` | analyst, approver | Mis-keyed prices and impossible discounts |
+| `check_data_quality` | all | Data-quality rules on the raw tables |
+| `search_policies` | all | Cited passages from the policy knowledge base, or "not covered" |
+| `save_preferences` | all | Remember default regions, segments and forecast horizon |
+
+SQL written by the model runs as the read-only `mp_reader` role with a 5 s statement timeout; the guard in
+`guards/sql_guard.py` is a second layer that rejects anything but a single SELECT over tables the role may read.
+
+## Analytics
+
+Deterministic, unit-tested functions in `marginpilot.analytics` that the tools call.
+
+| Module | What it does |
+|---|---|
+| `margin_bridge` | Splits a margin change into volume, mix, price, FX, cost, new and discontinued items; reconciles exactly |
+| `elasticity` | Log-log price elasticity with SKU×region and region×season×week fixed effects, clustered errors; price what-if |
+| `anomalies` | Robust z-score of the net/list price ratio per SKU, region and promo status, plus hard price rules |
+| `data_quality` | Rules for duplicate keys, missing costs, discount range, prices, missing weeks, stale FX, unknown keys |
+| `forecasting` | Weekly units per region × segment; SeasonalNaive, MSTL, AutoTheta and a global LightGBM on the year-over-year change in log units (lags, rolling mean, week of year, planned promo share; L1 loss); an Ensemble averaging LightGBM and MSTL; rolling-origin backtests with WAPE, MAPE and bias; champion per series with fallback to the baseline; 80% weekly ranges from backtest errors (split conformal); SHAP drivers |
+
+## Knowledge base
+
+`knowledge/` holds nine short policy documents (pricing and discount approvals, promotions, KPI and margin
+bridge definitions, FX, forecast process, data-quality standards, report rules, segments, regional notes).
+`marginpilot.rag.store` splits them by section, embeds them with `BAAI/bge-small-en-v1.5` on CPU and loads
+them into `kb_chunks` (pgvector plus a full-text index).
+
+Search combines vector similarity and Postgres full-text rank with reciprocal rank fusion and drops passages
+below a cosine similarity of 0.6. On sample questions, relevant passages scored 0.68–0.87 and unrelated
+questions at most 0.52, so off-topic questions return "not covered" instead of a loosely related passage.
+Passages are handed to the model labelled as reference text; `regional_notes.md` contains a planted prompt
+injection for the evaluation suite.
+
 ## One question, end to end
 
 1. The web app posts `{"message", "thread_id"}` to `/chat` with an `X-API-Key` header. The API maps the key to
@@ -66,6 +124,18 @@ DataFrames.
 | `v_sales_summary` | materialized view | Aggregate without cost, for the viewer role |
 | `kb_chunks` | table | Policy passages with 384-d embeddings and a full-text index |
 | LangGraph tables | tables | Conversation checkpoints and the long-term store |
+
+`marginpilot.datagen` generates four years of weekly sales for 200 tyre SKUs across 6 regions (about 215k rows)
+with a fixed seed. Known scenarios are planted so answers can be checked against ground truth
+(`data/ground_truth.json`):
+
+| ID | Scenario |
+|---|---|
+| GT-1 | EU-West Passenger margin falls in 2025-Q3 vs 2024-Q3: mix shifts to budget tier and material cost rises 8% |
+| GT-2 | BRL loses 20% against EUR in 2025-Q2: Brazil units rise while EUR revenue falls |
+| GT-3 | 15 pricing errors in 2026 (net price x10 or discount above 60%) |
+| GT-4 | Data-quality defects: duplicate loads, a missing UK week, NULL costs, stale FX rates |
+| GT-6 | Known price elasticity per tier: premium -0.8, mid -1.3, budget -2.0 |
 
 ## Design decisions
 

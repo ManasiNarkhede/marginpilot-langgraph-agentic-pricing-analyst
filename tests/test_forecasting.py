@@ -68,6 +68,14 @@ def test_backtest_scores_every_model(backtest, series_and_exog):
     assert np.allclose(p[fc.ENSEMBLE], (p[fc.LIGHTGBM] + p.MSTL) / 2)
 
 
+def test_same_season_window_covers_the_forecast_weeks_one_year_earlier(series_and_exog):
+    series, exog = series_and_exog
+    result = fc.backtest(series, exog, h=H, n_windows=2, step_size=fc.SEASON - H)
+    first = result.predictions[result.predictions.cutoff == result.predictions.cutoff.min()].ds.unique()
+    forecast_weeks = series.ds.max() + pd.to_timedelta(np.arange(1, H + 1), unit="W")
+    assert (pd.DatetimeIndex(first) + pd.Timedelta(weeks=fc.SEASON)).equals(forecast_weeks)
+
+
 def test_champions_never_lose_to_the_baseline(backtest):
     champions = backtest.champions
     assert (champions.wape <= champions.baseline_wape).all()

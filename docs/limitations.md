@@ -11,11 +11,11 @@ wait for a person. It still has limits worth knowing before trusting an answer.
   number attached to the wrong label passes; a number the model derives from two tool values fails by design.
 - **Elasticity.** OLS assumes prices are set independently of demand. In the synthetic data they are; with real
   prices that respond to demand, estimates can be biased and need experiments or instruments.
-- **Forecasts.** One level (region × segment) and a small backtest (2 windows in the agent, 4 in the training
-  pipeline). The 80% weekly ranges come from the champion's backtest errors (split conformal). In checks at four
-  past cutoffs they held 76% of actual weeks on average (69–83%): windows into harder seasons, such as the
-  winter peak, have larger errors than the weeks used to set the width. The range is per week; adding weekly
-  bounds does not give a range for the total.
+- **Forecasts.** One level (region × segment) and a small backtest: 2 windows in the agent (the latest weeks and
+  the forecast weeks one year earlier), 4 in the training pipeline. The 80% weekly ranges come from the
+  champion's backtest errors (split conformal). In checks at four past cutoffs, 12-week ranges held 79% of
+  actual weeks on average, but only 72% at one cutoff: a season can still be harder than the same weeks last
+  year. The range is per week; adding weekly bounds does not give a range for the total.
 - **Materialized views.** `v_sales_eur` and `v_sales_summary` reflect the last data load; loading new data
   must rebuild them (the loader does).
 - **Knowledge base.** 31 short passages; the 0.6 similarity floor was calibrated on a handful of questions.
