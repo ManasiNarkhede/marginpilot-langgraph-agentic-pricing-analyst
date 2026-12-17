@@ -73,10 +73,12 @@ def _summary(series: pd.DataFrame, champions: pd.DataFrame, values: pd.DataFrame
     summary["change_vs_last_year_pct"] = (summary.forecast_units / summary.last_year_units - 1) * 100
     summary["backtest_wape_pct"] = summary.wape * 100
     summary["baseline_wape_pct"] = summary.baseline_wape * 100
+    summary["weekly_range_80_pct"] = summary.interval * 100  # +/- per week; not a range for the total
     columns = [
         "champion",
         "backtest_wape_pct",
         "baseline_wape_pct",
+        "weekly_range_80_pct",
         "forecast_units",
         "last_year_units",
         "change_vs_last_year_pct",

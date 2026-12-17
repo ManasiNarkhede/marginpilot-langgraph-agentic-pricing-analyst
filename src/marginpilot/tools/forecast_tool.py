@@ -14,8 +14,8 @@ def forecast_demand(
 ) -> tuple[str, dict]:
     """Forecast weekly units per region and segment for the next horizon_weeks (1-26), compared with the same
     weeks last year. Each series uses the model that won its backtest (SeasonalNaive, MSTL, AutoTheta,
-    LightGBM, or Ensemble = the average of LightGBM and MSTL). Leave regions or segments empty for all.
-    Regions run in parallel."""
+    LightGBM, or Ensemble = the average of LightGBM and MSTL). Weekly units come with an 80% range from
+    backtest errors. Leave regions or segments empty for all. Regions run in parallel."""
     horizon = max(1, min(MAX_HORIZON, horizon_weeks))
     state = {"regions": regions or list(warehouse.REGIONS), "segments": segments, "horizon": horizon}
     results = forecast_graph.invoke({**state, "region_results": []})["region_results"]
@@ -28,7 +28,14 @@ def forecast_demand(
         sections = {
             "forecast summary": pd.concat([r["summary"] for r in done], ignore_index=True),
             "weekly forecast": pd.concat([r["weekly"] for r in done], ignore_index=True).rename(
-                columns={"unique_id": "series", "ds": "week", "model": "champion", "yhat": "units"}
+                columns={
+                    "unique_id": "series",
+                    "ds": "week",
+                    "model": "champion",
+                    "yhat": "units",
+                    "lo": "units_low_80",
+                    "hi": "units_high_80",
+                }
             ),
             "lightgbm drivers": pd.concat([r["drivers"] for r in done], ignore_index=True),
         }

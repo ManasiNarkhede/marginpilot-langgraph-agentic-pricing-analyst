@@ -21,6 +21,9 @@ def test_regions_are_forecast_in_parallel_and_summarised():
         assert row["champion"] in {fc.BASELINE, "MSTL", "AutoTheta", fc.LIGHTGBM, fc.ENSEMBLE}
         assert row["forecast_units"] > 0
         assert row["last_year_units"] > 0
+        assert row["weekly_range_80_pct"] > 0
+    for row in message.artifact["rows"]["weekly forecast"]:
+        assert row["units_low_80"] <= row["units"] <= row["units_high_80"]
     assert len(message.artifact["rows"]["weekly forecast"]) == 2 * 4
     assert {row["region"] for row in message.artifact["rows"]["lightgbm drivers"]} == {"EU-W", "UK"}
 

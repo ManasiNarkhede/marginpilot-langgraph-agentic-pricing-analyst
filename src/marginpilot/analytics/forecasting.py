@@ -5,6 +5,7 @@ Series are weekly units per (region, segment). The planned promotion share from 
 advance, so LightGBM uses it as a future input.
 """
 
+import math
 import re
 from dataclasses import dataclass
 
@@ -27,18 +28,19 @@ ENSEMBLE = "Ensemble"
 ENSEMBLE_OF = (LIGHTGBM, "MSTL")
 LEVEL = ("region_id", "segment")
 IDS = ["unique_id", "ds"]
+INTERVAL_LEVEL = 0.8
 
 
 @dataclass(frozen=True)
 class Backtest:
     predictions: pd.DataFrame  # unique_id, ds, cutoff, y, one column per model
     metrics: pd.DataFrame  # unique_id, model, wape, mape, bias
-    champions: pd.DataFrame  # unique_id, champion, wape, baseline_wape, fallback
+    champions: pd.DataFrame  # unique_id, champion, wape, baseline_wape, fallback, interval
 
 
 @dataclass(frozen=True)
 class Forecast:
-    values: pd.DataFrame  # unique_id, ds, model, yhat
+    values: pd.DataFrame  # unique_id, ds, model, yhat, lo, hi (80% range)
     drivers: pd.Series  # mean |SHAP contribution| per LightGBM feature, largest first
 
 
@@ -96,7 +98,10 @@ def backtest(
     )
     predictions = _add_ensemble(stat.merge(ml.drop(columns="y"), on=[*IDS, "cutoff"]))
     metrics = score(predictions, by=("unique_id", "model"))
-    return Backtest(predictions, metrics, pick_champions(metrics))
+    champions = pick_champions(metrics)
+    return Backtest(
+        predictions, metrics, champions.join(interval_widths(predictions, champions), on="unique_id")
+    )
 
 
 def score(predictions: pd.DataFrame, by: tuple[str, ...] = ("unique_id", "model")) -> pd.DataFrame:
@@ -119,6 +124,24 @@ def pick_champions(metrics: pd.DataFrame) -> pd.DataFrame:
     return champions.reset_index(drop=True)
 
 
+def interval_widths(
+    predictions: pd.DataFrame, champions: pd.DataFrame, level: float = INTERVAL_LEVEL
+) -> pd.Series:
+    """Relative half-width of each series' forecast range from |actual - forecast| / forecast over the
+    champion's backtest weeks (split conformal): the k-th smallest of n errors, k = ceil((n + 1) * level).
+    Backtest errors do not grow across the horizon, so one width per series is used."""
+    long = predictions.melt(id_vars=[*IDS, "cutoff", "y"], var_name="champion", value_name="yhat").merge(
+        champions[["unique_id", "champion"]], on=["unique_id", "champion"]
+    )
+    rel = ((long.y - long.yhat).abs() / long.yhat).where(long.yhat > 0).dropna()
+    return rel.groupby(long.unique_id).agg(lambda r: _conformal(r.to_numpy(), level)).rename("interval")
+
+
+def _conformal(errors: np.ndarray, level: float) -> float:
+    k = math.ceil((len(errors) + 1) * level)
+    return float(np.sort(errors)[min(k, len(errors)) - 1])
+
+
 def fit_lightgbm(series: pd.DataFrame, exog: pd.DataFrame | None = None) -> MLForecast:
     return _ml_model().fit(_with_exog(series, exog), static_features=[])
 
@@ -126,15 +149,19 @@ def fit_lightgbm(series: pd.DataFrame, exog: pd.DataFrame | None = None) -> MLFo
 def forecast(
     series: pd.DataFrame, champions: pd.DataFrame, exog: pd.DataFrame | None = None, h: int = 12
 ) -> Forecast:
-    """Forecast h weeks with every model and keep each series' champion."""
+    """Forecast h weeks with every model and keep each series' champion, with its 80% range (lo, hi)."""
     stat = _stat_models().forecast(df=series[["unique_id", "ds", "y"]], h=h)
     mlf = fit_lightgbm(series, exog)
     ml = mlf.predict(h=h, X_df=future_exog(series, exog, h) if exog is not None else None)
     long = _add_ensemble(stat.merge(ml, on=IDS)).melt(id_vars=IDS, var_name="model", value_name="yhat")
     chosen = long.merge(
-        champions.rename(columns={"champion": "model"})[["unique_id", "model"]], on=["unique_id", "model"]
+        champions.rename(columns={"champion": "model"})[["unique_id", "model", "interval"]],
+        on=["unique_id", "model"],
     )
-    values = chosen[[*IDS, "model"]].assign(yhat=chosen.yhat.clip(lower=0))
+    yhat = chosen.yhat.clip(lower=0)
+    values = chosen[[*IDS, "model"]].assign(
+        yhat=yhat, lo=yhat * (1 - chosen.interval).clip(lower=0), hi=yhat * (1 + chosen.interval)
+    )
     return Forecast(values.sort_values(IDS).reset_index(drop=True), lightgbm_drivers(mlf, series, exog))
 
 

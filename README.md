@@ -196,7 +196,7 @@ computes numbers itself.
 | `elasticity` | Log-log price elasticity with SKU×region and region×season×week fixed effects, clustered errors; price what-if |
 | `anomalies` | Robust z-score of the net/list price ratio per SKU, region and promo status, plus hard price rules |
 | `data_quality` | Rules for duplicate keys, missing costs, discount range, prices, missing weeks, stale FX, unknown keys |
-| `forecasting` | Weekly units per region × segment; SeasonalNaive, MSTL, AutoTheta and a global LightGBM on the year-over-year change in log units (lags, rolling mean, week of year, planned promo share; L1 loss); an Ensemble averaging LightGBM and MSTL; rolling-origin backtests with WAPE, MAPE and bias; champion per series with fallback to the baseline; SHAP drivers |
+| `forecasting` | Weekly units per region × segment; SeasonalNaive, MSTL, AutoTheta and a global LightGBM on the year-over-year change in log units (lags, rolling mean, week of year, planned promo share; L1 loss); an Ensemble averaging LightGBM and MSTL; rolling-origin backtests with WAPE, MAPE and bias; champion per series with fallback to the baseline; 80% weekly ranges from backtest errors (split conformal); SHAP drivers |
 
 On the synthetic data the elasticity estimates recover the true values (premium −0.85, mid −1.29,
 budget −2.01) and the anomaly detector finds all 15 planted pricing errors with no false alarms.
