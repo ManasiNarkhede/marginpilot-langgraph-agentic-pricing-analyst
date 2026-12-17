@@ -70,4 +70,4 @@ def test_forecast_uses_each_series_champion(backtest, series_and_exog):
     assert {"lag52", "promo_share"} <= set(result.drivers.index)
     assert np.isclose(result.drivers.iloc[0], result.drivers.max())
     assert all(fc.describe_feature(name) for name in result.drivers.index)  # every feature has plain words
-    assert fc.describe_feature("lag52") == "units 52 weeks earlier"
+    assert fc.describe_feature("lag52") == "change vs last year, 52 weeks earlier"

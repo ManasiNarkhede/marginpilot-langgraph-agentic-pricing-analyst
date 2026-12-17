@@ -13,7 +13,8 @@ import numpy as np
 import pandas as pd
 from mlforecast import MLForecast
 from mlforecast.lag_transforms import RollingMean
-from mlforecast.target_transforms import LocalStandardScaler
+from mlforecast.target_transforms import Differences, GlobalSklearnTransformer, LocalStandardScaler
+from sklearn.preprocessing import FunctionTransformer
 from statsforecast import StatsForecast
 from statsforecast.models import MSTL, AutoTheta, SeasonalNaive
 from utilsforecast.preprocessing import fill_gaps
@@ -150,14 +151,19 @@ def lightgbm_drivers(mlf: MLForecast, series: pd.DataFrame, exog: pd.DataFrame |
 
 
 def describe_feature(name: str) -> str:
-    """Plain words for a LightGBM feature name, e.g. lag52 -> units 52 weeks earlier."""
+    """Plain words for a LightGBM feature name. Lags are taken of the change vs the same week a year before,
+    e.g. lag1 -> change vs last year, 1 week earlier."""
     if lag := re.fullmatch(r"lag(\d+)", name):
-        return f"units {lag[1]} weeks earlier"
+        return f"change vs last year, {_weeks(lag[1])} earlier"
     if rolling := re.fullmatch(r"rolling_mean_lag(\d+)_window_size(\d+)", name):
-        return f"average units over {rolling[2]} weeks, ending {rolling[1]} weeks earlier"
+        return f"average change vs last year over {_weeks(rolling[2])}, ending {_weeks(rolling[1])} earlier"
     return {"_week_of_year": "week of the year", "promo_share": "share of units on planned promotion"}.get(
         name, ""
     )
+
+
+def _weeks(n: str) -> str:
+    return f"{n} week" if n == "1" else f"{n} weeks"
 
 
 def _with_exog(series: pd.DataFrame, exog: pd.DataFrame | None) -> pd.DataFrame:
@@ -183,14 +189,20 @@ def _week_of_year(dates: pd.DatetimeIndex) -> np.ndarray:
 
 
 def _ml_model() -> MLForecast:
+    """LightGBM learns the scaled change in log units vs the same week last year, so growth and price steps
+    carry into the forecast instead of being capped at the training range. L1 loss matches WAPE."""
     model = lgb.LGBMRegressor(
-        n_estimators=300, learning_rate=0.05, num_leaves=15, random_state=0, verbosity=-1
+        objective="l1", n_estimators=300, learning_rate=0.05, num_leaves=15, random_state=0, verbosity=-1
     )
     return MLForecast(
         models={LIGHTGBM: model},
         freq=FREQ,
-        lags=[1, 52],
-        lag_transforms={1: [RollingMean(window_size=4)], 52: [RollingMean(window_size=4)]},
+        lags=[1, 2, SEASON],
+        lag_transforms={1: [RollingMean(window_size=4)]},
         date_features=[_week_of_year],
-        target_transforms=[LocalStandardScaler()],
+        target_transforms=[
+            GlobalSklearnTransformer(FunctionTransformer(np.log1p, np.expm1)),
+            Differences([SEASON]),
+            LocalStandardScaler(),
+        ],
     )
