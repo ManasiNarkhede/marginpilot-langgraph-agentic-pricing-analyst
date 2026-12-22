@@ -64,5 +64,7 @@ def test_monitor_scores_new_weeks_and_flags_a_demand_drop(tracking, sales_eur, d
 
     too_soon = sales[sales.week <= train_end + pd.Timedelta(weeks=mf.MIN_WEEKS - 1)]
     assert mf.monitor(too_soon, dataset.promo_calendar, dataset.dim_product) is None
+    by_version = mf.monitor(sales, dataset.promo_calendar, dataset.dim_product, version=1)
+    assert by_version.live_wape == pytest.approx(health.live_wape)
     runs = mlflow.search_runs(experiment_names=[mf.EXPERIMENT])
-    assert len(runs) == 2 and sorted(runs["metrics.retrain"]) == [0, 1]
+    assert len(runs) == 3 and sorted(runs["metrics.retrain"]) == [0, 0, 1]

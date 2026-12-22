@@ -1,8 +1,10 @@
-"""Check the `champion` forecast model against the weeks that arrived after its training data, log the result
-to MLflow and say whether to retrain.
+"""Check the `champion` forecast model (or a given registered version) against the weeks that arrived after
+its training data, log the result to MLflow and say whether to retrain.
 
-Usage: uv run --env-file .env python -m marginpilot.pipelines.monitor_forecast
+Usage: uv run --env-file .env python -m marginpilot.pipelines.monitor_forecast [--version N]
 """
+
+import argparse
 
 import mlflow
 import pandas as pd
@@ -19,11 +21,17 @@ MIN_WEEKS = 4
 REFERENCE = pd.Timedelta(weeks=52)
 
 
-def monitor(sales: pd.DataFrame, promos: pd.DataFrame, products: pd.DataFrame) -> monitoring.Health | None:
+def monitor(
+    sales: pd.DataFrame, promos: pd.DataFrame, products: pd.DataFrame, version: int | None = None
+) -> monitoring.Health | None:
     """sales: v_sales_eur rows with week, sku_id, region_id, segment, units, discount_pct, net_price_eur.
-    Returns None when fewer than MIN_WEEKS new weeks exist since the champion's training data ended."""
+    Checks the champion unless a registered version is given. Returns None when fewer than MIN_WEEKS new
+    weeks exist since the model's training data ended."""
     client = MlflowClient()
-    version = client.get_model_version_by_alias(MODEL_NAME, ALIAS)
+    if version is None:
+        version = client.get_model_version_by_alias(MODEL_NAME, ALIAS)
+    else:
+        version = client.get_model_version(MODEL_NAME, str(version))
     run = client.get_run(version.run_id)
     train_end = pd.Timestamp(run.data.params["train_end"])
 
@@ -34,7 +42,7 @@ def monitor(sales: pd.DataFrame, promos: pd.DataFrame, products: pd.DataFrame) -
     if weeks < MIN_WEEKS:
         return None
 
-    model = mlflow.pyfunc.load_model(f"models:/{MODEL_NAME}@{ALIAS}")
+    model = mlflow.pyfunc.load_model(f"models:/{MODEL_NAME}/{version.version}")
     future = fc.future_exog(history, fc.promo_share(promos, sales, products), h=weeks)
     predicted = model.predict(future).rename(columns={fc.LIGHTGBM: "yhat"})
     health = monitoring.check(
@@ -62,6 +70,10 @@ def monitor(sales: pd.DataFrame, promos: pd.DataFrame, products: pd.DataFrame) -
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--version", type=int, help="registered model version (default: the champion)")
+    model_version = parser.parse_args().version
+
     mlflow.set_tracking_uri(get_settings().mlflow_tracking_uri)
     with connect() as conn:
         sales = read_frame(
@@ -72,9 +84,9 @@ def main() -> None:
         promos = read_frame(conn, "SELECT week, sku_id, region_id FROM promo_calendar")
         products = read_frame(conn, "SELECT sku_id, segment FROM dim_product")
 
-    health = monitor(sales, promos, products)
+    health = monitor(sales, promos, products, model_version)
     if health is None:
-        print(f"Fewer than {MIN_WEEKS} new weeks since the champion's training data; nothing to check yet.")
+        print(f"Fewer than {MIN_WEEKS} new weeks since the model's training data; nothing to check yet.")
         return
     print(
         f"{health.weeks} new weeks: live WAPE {health.live_wape:.1%} vs backtest {health.backtest_wape:.1%}; "

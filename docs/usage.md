@@ -94,7 +94,7 @@ uv run --env-file .env python -m marginpilot.evaluation.run --resume --max-cases
 ```
 
 It runs on OpenRouter's free models (for example `nvidia/nemotron-3-ultra-550b-a55b:free` as router and
-analyst, `meta/muse-ember-1.1:free` as fallback). The free tier allows 50 requests a day and a question takes
+analyst, `recursive/flint-v1.1:free` as fallback; free models come and go, so check they are still listed). The free tier allows 50 requests a day and a question takes
 about 3-5, so each finished case is saved to `eval/results.jsonl`; at the rate limit the run stops cleanly, and
 `--resume` the next day continues with the remaining cases. The report always covers every saved case.
 
@@ -130,6 +130,7 @@ uv run --env-file .env python -m marginpilot.pipelines.monitor_forecast
 
 Forecasts the weeks that arrived after the `champion` model's training data with that model and recommends a
 retrain when its live WAPE is more than 1.25 times its backtest WAPE, or when the discount or EUR net price
-distribution has shifted against the 52 weeks before (PSI above 0.2). It needs at least 4 new weeks; with the
-static synthetic data, train with `--train-end` first. Each check is logged to the `marginpilot-monitoring`
+distribution has shifted against the 52 weeks before (PSI above 0.2). It needs at least 4 new weeks. The
+synthetic data does not grow, so to try it, train with `--train-end 2026-09-07` and monitor the version that
+run registered with `--version N` (it is usually not promoted, since the full-history champion scores better). Each check is logged to the `marginpilot-monitoring`
 MLflow experiment.
