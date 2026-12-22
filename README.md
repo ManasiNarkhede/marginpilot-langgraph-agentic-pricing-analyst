@@ -11,7 +11,8 @@ All data is synthetic, with known scenarios planted so every answer can be check
 - **Explains margin changes**: splits a change into volume, mix, price, FX and cost effects that add up exactly.
 - **Measures price sensitivity**: fixed-effects price elasticity per brand tier, with price what-ifs.
 - **Forecasts demand**: weekly units per region and segment, with an 80% range; the best model per series is
-  chosen by backtest and must beat "same week last year".
+  chosen by backtest and must beat "same week last year". A monitoring job flags when the model needs
+  retraining.
 - **Finds problems in the data**: mis-keyed prices, impossible discounts and data-quality defects.
 - **Answers policy questions** from a small knowledge base, with cited passages, or says "not covered".
 - **Runs safe SQL** as a read-only database role, behind a query guard and a time limit.
@@ -76,7 +77,7 @@ evaluation runs and forecast training: [docs/usage.md](docs/usage.md).
 | `src/marginpilot/rag`, `knowledge/` | Policy knowledge base and hybrid search |
 | `src/marginpilot/datagen` | Synthetic data generator with planted scenarios |
 | `src/marginpilot/evaluation`, `eval/` | Evaluation suite (49 cases with known answers) |
-| `src/marginpilot/pipelines` | Forecast training with MLflow |
+| `src/marginpilot/pipelines` | Forecast training and monitoring with MLflow |
 | `tests/` | Unit and integration tests |
 
 ## Documentation

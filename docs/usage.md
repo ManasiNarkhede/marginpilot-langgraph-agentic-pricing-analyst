@@ -120,4 +120,16 @@ uv run mlflow ui --backend-store-uri sqlite:///mlruns.db   # browse runs at http
 
 The pipeline backtests every model (12-week horizon, 4 rolling windows), logs parameters, metrics and
 per-series tables to MLflow, registers the LightGBM model, and moves the `champion` alias only when its WAPE
-beats the current champion.
+beats the current champion. `--train-end 2026-09-07` trains on history up to that week only.
+
+## Forecast monitoring
+
+```bash
+uv run --env-file .env python -m marginpilot.pipelines.monitor_forecast
+```
+
+Forecasts the weeks that arrived after the `champion` model's training data with that model and recommends a
+retrain when its live WAPE is more than 1.25 times its backtest WAPE, or when the discount or EUR net price
+distribution has shifted against the 52 weeks before (PSI above 0.2). It needs at least 4 new weeks; with the
+static synthetic data, train with `--train-end` first. Each check is logged to the `marginpilot-monitoring`
+MLflow experiment.

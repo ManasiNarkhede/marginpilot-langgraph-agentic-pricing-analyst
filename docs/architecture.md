@@ -83,6 +83,7 @@ Deterministic, unit-tested functions in `marginpilot.analytics` that the tools c
 | `elasticity` | Log-log price elasticity with SKU×region and region×season×week fixed effects, clustered errors; price what-if |
 | `anomalies` | Robust z-score of the net/list price ratio per SKU, region and promo status, plus hard price rules |
 | `data_quality` | Rules for duplicate keys, missing costs, discount range, prices, missing weeks, stale FX, unknown keys |
+| `monitoring` | Live WAPE of the champion vs its backtest WAPE, and PSI of discount and EUR net price; retrain verdict with reasons |
 | `forecasting` | Weekly units per region × segment; SeasonalNaive, MSTL, AutoTheta and a global LightGBM on the year-over-year change in log units (lags, rolling mean, week of year, planned promo share; L1 loss); an Ensemble averaging LightGBM and MSTL; rolling-origin backtests with WAPE, MAPE and bias; champion per series with fallback to the baseline; 80% weekly ranges from backtest errors (split conformal); SHAP drivers |
 
 ## Knowledge base

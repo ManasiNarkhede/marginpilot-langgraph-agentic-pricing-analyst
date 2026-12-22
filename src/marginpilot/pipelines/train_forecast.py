@@ -1,9 +1,11 @@
 """Backtest the forecasting models, log everything to MLflow and promote the LightGBM model to the
 `champion` alias only when its backtest WAPE beats the current champion.
 
-Usage: uv run --env-file .env python -m marginpilot.pipelines.train_forecast
+Usage: uv run --env-file .env python -m marginpilot.pipelines.train_forecast [--train-end YYYY-MM-DD]
+--train-end trains on history up to that week only, so the weeks after it can be monitored.
 """
 
+import argparse
 import math
 from dataclasses import dataclass
 
@@ -47,7 +49,14 @@ def train(series: pd.DataFrame, exog: pd.DataFrame, h: int = 12, n_windows: int 
 
     mlflow.set_experiment(EXPERIMENT)
     with mlflow.start_run() as run:
-        mlflow.log_params({"h": h, "n_windows": n_windows, "n_series": series.unique_id.nunique()})
+        mlflow.log_params(
+            {
+                "h": h,
+                "n_windows": n_windows,
+                "n_series": series.unique_id.nunique(),
+                "train_end": series.ds.max().date().isoformat(),
+            }
+        )
         for row in overall.itertuples():
             mlflow.log_metrics(
                 {f"{row.model}_wape": row.wape, f"{row.model}_mape": row.mape, f"{row.model}_bias": row.bias}
@@ -77,11 +86,17 @@ def _champion_wape() -> float:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--train-end", type=pd.Timestamp, help="last training week (default: all history)")
+    train_end = parser.parse_args().train_end
+
     mlflow.set_tracking_uri(get_settings().mlflow_tracking_uri)
     with connect() as conn:
         sales = read_frame(conn, "SELECT week, sku_id, region_id, segment, units FROM v_sales_eur")
         promos = read_frame(conn, "SELECT week, sku_id, region_id FROM promo_calendar")
         products = read_frame(conn, "SELECT sku_id, segment FROM dim_product")
+    if train_end is not None:
+        sales = sales[pd.to_datetime(sales.week) <= train_end]
 
     result = train(fc.weekly_series(sales), fc.promo_share(promos, sales, products))
     print(result.overall.round(4).to_string(index=False))

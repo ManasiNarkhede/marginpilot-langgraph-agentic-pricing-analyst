@@ -15,7 +15,8 @@ wait for a person. It still has limits worth knowing before trusting an answer.
   the forecast weeks one year earlier), 4 in the training pipeline. The 80% weekly ranges come from the
   champion's backtest errors (split conformal). In checks at four past cutoffs, 12-week ranges held 79% of
   actual weeks on average, but only 72% at one cutoff: a season can still be harder than the same weeks last
-  year. The range is per week; adding weekly bounds does not give a range for the total.
+  year. The range is per week; adding weekly bounds does not give a range for the total. Monitoring thresholds
+  (live WAPE above 1.25x backtest, PSI above 0.2) are common rules of thumb, not tuned on real data.
 - **Materialized views.** `v_sales_eur` and `v_sales_summary` reflect the last data load; loading new data
   must rebuild them (the loader does).
 - **Knowledge base.** 31 short passages; the 0.6 similarity floor was calibrated on a handful of questions.
