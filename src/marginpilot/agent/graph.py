@@ -45,7 +45,8 @@ BUDGET_NOTE = (
     "\n\nThe tool budget for this question is used up. Answer now with the results you already have."
 )
 OUT_OF_SCOPE = (
-    "I can only help with this company's sales, prices, margin, demand forecasts and data quality. "
+    "I can only help with this company's sales, prices, margin, demand forecasts, data quality "
+    "and pricing policies. "
     "Try asking, for example, why margin changed in a region or what demand to expect next quarter."
 )
 NOT_APPROVER = "Only an approver can publish reports, so the report was not published."
