@@ -95,8 +95,10 @@ uv run --env-file .env python -m marginpilot.evaluation.run --resume --max-cases
 
 It runs on OpenRouter's free models (for example `nvidia/nemotron-3-ultra-550b-a55b:free` as router and
 analyst, `recursive/flint-v1.1:free` as fallback; free models come and go, so check they are still listed). The free tier allows 50 requests a day and a question takes
-about 3-5, so each finished case is saved to `eval/results.jsonl`; at the rate limit the run stops cleanly, and
-`--resume` the next day continues with the remaining cases. The report always covers every saved case.
+about 3-5, so each finished case is saved to `eval/results.jsonl`. At the rate limit, or when the provider no
+longer serves the model (404), the run stops without saving that case, and `--resume` later continues with the
+remaining cases. The run exits before the first case if the database is not reachable. The report always covers
+every saved case.
 
 `eval/cases.yaml` holds 49 questions in ten categories (SQL lookups, margin bridge, elasticity, forecast,
 anomalies, data quality, policies, clarification, safety, reports). Each case states what must hold: the

@@ -12,11 +12,13 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
+import psycopg
 from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.store.memory import InMemoryStore
 from langgraph.types import Command
 
+from marginpilot import db
 from marginpilot.agent.events import final_event, progress_events
 from marginpilot.agent.graph import build_graph
 from marginpilot.config import get_settings
@@ -25,7 +27,8 @@ from marginpilot.evaluation.expectations import expected_values
 from marginpilot.evaluation.scoring import Run, render_report, score, summarize
 
 MAX_PAUSES = 3
-RATE_LIMITED = ("RateLimitError", "Error code: 429")
+# rate limit (e.g. a free tier's daily limit) or a model its provider no longer serves
+PROVIDER_UNAVAILABLE = ("RateLimitError", "Error code: 429", "NotFoundError", "Error code: 404")
 PROCEED = "Use reasonable defaults and continue."
 RECURSION_LIMIT = 40
 
@@ -94,6 +97,10 @@ def main() -> None:
     args = parser.parse_args()
 
     settings = get_settings()
+    try:  # without the database every case fails, and the agent's retries still spend model requests
+        db.connect().close()
+    except psycopg.OperationalError as e:
+        raise SystemExit(f"Database not reachable, nothing run: {e}") from e
     cases = load_cases(args.cases)
     if args.only:
         wanted = set(args.only.split(","))
@@ -124,7 +131,10 @@ def main() -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render_report(results, summary, meta), encoding="utf-8")
     if stopped:
-        print("\nStopped at the model provider's rate limit. Run again later with --resume to continue.")
+        print(
+            "\nStopped: the model provider is rate-limited or no longer serves the model. "
+            "Run again later with --resume to continue."
+        )
     if results:
         print(f"Task success {summary['task_success']:.0%} of {len(results)} cases run. Report: {args.out}")
 
@@ -143,7 +153,7 @@ def run_suite(
 
     With resume, cases already saved are skipped unless they errored or are listed in rerun.
     max_cases limits how many cases run now (re-runs first), to leave part of a daily quota unused.
-    Stops at the first rate-limit error (e.g. a free tier's daily request limit) without saving that case.
+    Stops at the first rate-limit or model-not-found error without saving that case.
     Returns every saved run by case id, and whether the run stopped early.
     """
     if not resume:
@@ -155,7 +165,7 @@ def run_suite(
     todo = todo[:max_cases] if max_cases is not None else todo
     for i, case in enumerate(todo, 1):
         run = run_case(graph, case, run_id)
-        if run.error and any(marker in run.error for marker in RATE_LIMITED):
+        if run.error and any(marker in run.error for marker in PROVIDER_UNAVAILABLE):
             return runs, True
         runs[case.id] = run
         append_run(results_path, case.id, run)

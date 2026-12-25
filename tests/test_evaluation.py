@@ -111,9 +111,12 @@ def test_scripted_runs_cover_answers_clarifications_and_approvals(expected):
 
 
 @pytest.mark.usefixtures("memory_warehouse")
-def test_suite_stops_at_a_rate_limit_and_resumes(expected, tmp_path):
+@pytest.mark.parametrize(
+    "provider_error", ["Error code: 429 - free-models-per-day", "Error code: 404 - Provider returned error"]
+)
+def test_suite_stops_when_the_provider_is_unavailable_and_resumes(expected, tmp_path, provider_error):
     def rate_limited(messages):
-        raise RuntimeError("Error code: 429 - free-models-per-day")
+        raise RuntimeError(provider_error)
 
     cases = [case(id="a"), case(id="b")]
     path = tmp_path / "results.jsonl"
