@@ -93,7 +93,7 @@ uv run --env-file .env python -m marginpilot.evaluation.run --resume     # conti
 uv run --env-file .env python -m marginpilot.evaluation.run --resume --max-cases 8   # leave quota for the app
 ```
 
-It runs on OpenRouter's free models (for example `nvidia/nemotron-3-ultra-550b-a55b:free` as router and
+It runs on OpenRouter's free models (for example `nvidia/nemotron-3.5-super-vl:free` as router and
 analyst, `recursive/flint-v1.1:free` as fallback; free models come and go, so check they are still listed). The free tier allows 50 requests a day and a question takes
 about 3-5, so each finished case is saved to `eval/results.jsonl`. At the rate limit, or when the provider no
 longer serves the model (404), the run stops without saving that case, and `--resume` later continues with the

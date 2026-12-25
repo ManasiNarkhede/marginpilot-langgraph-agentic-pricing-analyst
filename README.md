@@ -42,7 +42,7 @@ Roles come from API keys and are enforced in code, not by the model. Details: [d
 | Forecast ranges | 80% ranges held 79% of actual weeks in checks at four past dates |
 | Price elasticity | Planted values recovered within 0.05 (premium −0.85, mid −1.29, budget −2.01) |
 | Price anomalies | 15 of 15 planted errors found, no false alarms |
-| Agent evaluation | 30 of 49 cases run so far, all passed; [docs/eval_report.md](docs/eval_report.md) |
+| Agent evaluation | 8 of 49 cases run so far on the current model, all passed; [docs/eval_report.md](docs/eval_report.md) |
 
 Synthetic data is cleaner than real sales; see [docs/limitations.md](docs/limitations.md).
 

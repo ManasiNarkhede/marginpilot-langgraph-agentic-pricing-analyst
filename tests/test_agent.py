@@ -54,6 +54,15 @@ def agent(memory_warehouse, outbox):
 # Routing, tools and validation
 
 
+@pytest.mark.parametrize("empty", [None, "None", "null", ""])
+def test_route_reads_empty_fields_written_as_null_or_text(empty):
+    route_ = agent_graph.Route(
+        intent="analysis", regions=empty, segments=empty, horizon_weeks=empty, clarification=empty
+    )
+    assert route_.regions == [] and route_.segments == []
+    assert route_.horizon_weeks is None and route_.clarification is None
+
+
 def test_tool_loop_ends_with_a_grounded_answer(agent):
     s = agent([route("analysis")], list(GT1_ANSWER))
     state = s.ask("Why did EU-W Passenger margin fall?")

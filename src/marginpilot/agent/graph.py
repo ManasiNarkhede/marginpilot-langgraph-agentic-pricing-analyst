@@ -26,7 +26,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from marginpilot import reports
 from marginpilot.agent.events import VALIDATOR
@@ -67,6 +67,21 @@ class Route(BaseModel):
         None,
         description="A short question to ask only when essential details are missing and have no default",
     )
+
+    @field_validator("horizon_weeks", "clarification", mode="before")
+    @classmethod
+    def _none_as_text(cls, value):
+        """Some models write an empty field as the text "None" or "null"."""
+        return None if _empty(value) else value
+
+    @field_validator("regions", "segments", mode="before")
+    @classmethod
+    def _empty_list(cls, value):
+        return [] if _empty(value) else value
+
+
+def _empty(value) -> bool:
+    return value is None or (isinstance(value, str) and value.strip().lower() in {"", "none", "null"})
 
 
 def default_router() -> Runnable:
